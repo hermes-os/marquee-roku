@@ -8,7 +8,7 @@ Palette comes from the desktop build's Theme.qml.
 import math
 import os
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 BG = (13, 11, 26)        # background
 SURF = (26, 21, 37)      # surfaceElevated
@@ -73,19 +73,80 @@ def glow_padded(img: Image.Image, radius: int, color, strength: float):
     return g, pad
 
 
+def tight_bbox(img: Image.Image, thresh: int = 110):
+    """Bbox of the solid mark, ignoring the wide soft glow baked into
+    the master PNG's alpha (plain getbbox() returns the halo extent)."""
+    a = img.getchannel('A').point(lambda v: 255 if v >= thresh else 0)
+    return a.getbbox()
+
+
 def icon(logo: Image.Image) -> None:
-    """290x218 tile: logo only, as large as fits, dead centered."""
-    w, h = 290, 218
-    img = Image.new('RGBA', (w, h), BG + (255,))
-    margin = 6
-    lh = h - 2 * margin
-    lw = int(lh * logo.width / logo.height)
-    if lw > w - 2 * margin:
-        lw = w - 2 * margin
-        lh = int(lw * logo.height / logo.width)
-    lm = logo.resize((lw, lh), Image.LANCZOS)
-    img.alpha_composite(lm, ((w - lw) // 2, (h - lh) // 2))
-    img.convert('RGB').save(os.path.join(OUT, 'icon_hd.png'))
+    """Channel tile, FHD 540x405 + HD 290x218 downscale.
+
+    Scale and center by the solid mark itself (not the glow halo), keep a
+    feathered slice of the baked glow, and dress the card to match the
+    splash: gradient base, radial glow, vignette, faint purple keyline.
+    """
+    w, h = 540, 405
+    tb = tight_bbox(logo)
+    pad_x = int((tb[2] - tb[0]) * 0.16)
+    pad_y = int((tb[3] - tb[1]) * 0.16)
+    crop = (max(0, tb[0] - pad_x), max(0, tb[1] - pad_y),
+            min(logo.width, tb[2] + pad_x), min(logo.height, tb[3] + pad_y))
+    lm = logo.crop(crop)
+
+    # feather the crop edge so the sliced glow fades out instead of seaming
+    fw = max(6, int(min(lm.size) * 0.07))
+    fm = Image.new('L', lm.size, 0)
+    ImageDraw.Draw(fm).rectangle([fw, fw, lm.width - fw - 1, lm.height - fw - 1], fill=255)
+    fm = fm.filter(ImageFilter.GaussianBlur(int(fw * 0.6)))
+    lm.putalpha(ImageChops.multiply(lm.getchannel('A'), fm))
+
+    # scale so the mark (not the halo) stands 74% of the card height
+    mark_h = tb[3] - tb[1]
+    scale = (h * 0.74) / mark_h
+    lm = lm.resize((int(lm.width * scale), int(lm.height * scale)), Image.LANCZOS)
+    mcx = ((tb[0] + tb[2]) / 2 - crop[0]) * scale
+    mcy = ((tb[1] + tb[3]) / 2 - crop[1]) * scale
+
+    # card base: vertical gradient
+    img = Image.new('RGBA', (w, h))
+    top, bot = (23, 18, 38), (11, 9, 22)
+    for y in range(h):
+        t = y / (h - 1)
+        c = tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3))
+        ImageDraw.Draw(img).line([(0, y), (w, y)], fill=c + (255,))
+
+    # wide radial glow behind the mark
+    gl = Image.new('L', (w, h), 0)
+    gr = int(h * 0.52)
+    cx, cy = int(w * 0.5), int(h * 0.46)
+    ImageDraw.Draw(gl).ellipse([cx - gr, cy - int(gr * 0.85), cx + gr, cy + int(gr * 0.85)], fill=255)
+    gl = gl.filter(ImageFilter.GaussianBlur(int(h * 0.18)))
+    glayer = Image.new('RGBA', (w, h), PURPLE + (0,))
+    glayer.putalpha(gl.point(lambda v: int(v * 0.30)))
+    img.alpha_composite(glayer)
+
+    # mark drop glow + mark, centered on the mark's own center
+    dg, pad = glow_padded(lm, int(h * 0.09), PURPLE, 0.4)
+    px = int(w * 0.5 - mcx)
+    py = int(h * 0.47 - mcy)
+    img.alpha_composite(dg, (px - pad, py - pad))
+    img.alpha_composite(lm, (px, py))
+
+    # vignette
+    ell = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(ell).ellipse([-int(w * 0.25), -int(h * 0.35), int(w * 1.25), int(h * 1.35)], fill=255)
+    ell = ell.filter(ImageFilter.GaussianBlur(int(w * 0.12)))
+    dark = Image.new('RGBA', (w, h), (0, 0, 0, 255))
+    dark.putalpha(ImageChops.invert(ell).point(lambda v: int(v * 0.35)))
+    img.alpha_composite(dark)
+
+    # keyline
+    ImageDraw.Draw(img).rectangle([1, 1, w - 2, h - 2], outline=PURPLE + (80,), width=2)
+
+    img.convert('RGB').save(os.path.join(OUT, 'icon_fhd.png'))
+    img.resize((290, 218), Image.LANCZOS).convert('RGB').save(os.path.join(OUT, 'icon_hd.png'))
 
 
 def splash(w: int, h: int, name: str, logo: Image.Image) -> None:
