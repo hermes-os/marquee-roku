@@ -169,7 +169,7 @@ end sub
 function cellNode(title as string, posterUri as string, pct as integer, payload as object) as object
     n = CreateObject("roSGNode", "ContentNode")
     n.title = title
-    n.AddFields({ posterUri: posterUri, progressPct: pct, payload: payload })
+    n.AddFields({ posterUri: posterUri, progressPct: pct, payload: payload, wide: false })
     return n
 end function
 
@@ -184,6 +184,44 @@ end function
 function showCell(sh as object) as object
     poster = m.catalog.root + sh.dir + "/poster.jpg"
     return cellNode(sh.title, poster, 0, { kind: "show", id: sh.id })
+end function
+
+function epThumbUri(sh as object, ep as object) as string
+    if ep.th = 1 then
+        f = ep.file
+        dot = 0
+        for i = Len(f) to 1 step -1
+            if Mid(f, i, 1) = "." then
+                dot = i
+                exit for
+            end if
+        end for
+        if dot > 1 then return m.catalog.root + sh.dir + "/" + Left(f, dot - 1) + ".jpg"
+    end if
+    if sh.fanart then return m.catalog.root + sh.dir + "/fanart.jpg"
+    return m.catalog.root + sh.dir + "/poster.jpg"
+end function
+
+function movieWideCell(mv as object, ws as object) as object
+    art = m.catalog.root + mv.dir + "/poster.jpg"
+    if mv.fanart then art = m.catalog.root + mv.dir + "/fanart.jpg"
+    label = mv.title
+    if mv.year > 0 then label = label + " (" + mv.year.toStr() + ")"
+    n = cellNode(label, art, progressFor(ws, mv.id), { kind: "movie", id: mv.id })
+    n.wide = true
+    return n
+end function
+
+function epCell(sh as object, season as object, ep as object, ws as object, withShow as boolean) as object
+    if Left(ep.title, 8) = "Episode " then
+        label = ep.title
+    else
+        label = "E" + ep.e.toStr() + " " + ep.title
+    end if
+    if withShow then label = sh.title + " S" + season.n.toStr() + "E" + ep.e.toStr()
+    n = cellNode(label, epThumbUri(sh, ep), progressFor(ws, ep.id), { kind: "episode", showId: sh.id, epId: ep.id })
+    n.wide = true
+    return n
 end function
 
 function progressFor(ws as object, id as string) as integer
@@ -209,11 +247,24 @@ sub showHome(resetFocus as boolean)
     content = CreateObject("roSGNode", "ContentNode")
     rowSizes = []
 
+    ' Pinned utility row: always first, never scrolls out of reach
+    util = CreateObject("roSGNode", "ContentNode")
+    util.title = ""
+    util.AppendChild(cellNode("Search", "pkg:/images/tile-search.png", 0, { kind: "search" }))
+    util.AppendChild(cellNode("Play Something", "pkg:/images/tile-shuffle.png", 0, { kind: "shuffle" }))
+    if m.kidsMode then
+        util.AppendChild(cellNode("Exit Kids", "pkg:/images/tile-kids-exit.png", 0, { kind: "kidsoff" }))
+    else
+        util.AppendChild(cellNode("Kids", "pkg:/images/tile-kids.png", 0, { kind: "kidson" }))
+    end if
+    content.AppendChild(util)
+    rowSizes.Push([196, 294])
+
     ' Continue Watching (movies + episodes, most recent first, cap 15)
     cw = buildContinueRow(ws)
     if cw <> invalid then
         content.AppendChild(cw)
-        rowSizes.Push([196, 294])
+        rowSizes.Push([348, 254])
     end if
 
     ' Shows row
@@ -239,20 +290,9 @@ sub showHome(resetFocus as boolean)
         byGenre[mv.genre].Push(mv)
     end for
     genreOrder.Sort()
-    first = true
     for each g in genreOrder
         row = CreateObject("roSGNode", "ContentNode")
         row.title = g
-        if first then
-            row.AppendChild(cellNode("Search", "pkg:/images/tile-search.png", 0, { kind: "search" }))
-            row.AppendChild(cellNode("Play Something", "pkg:/images/tile-shuffle.png", 0, { kind: "shuffle" }))
-            if m.kidsMode then
-                row.AppendChild(cellNode("Exit Kids", "pkg:/images/tile-kids-exit.png", 0, { kind: "kidsoff" }))
-            else
-                row.AppendChild(cellNode("Kids", "pkg:/images/tile-kids.png", 0, { kind: "kidson" }))
-            end if
-            first = false
-        end if
         for each mv in byGenre[g]
             row.AppendChild(movieCell(mv, ws))
         end for
@@ -263,6 +303,7 @@ sub showHome(resetFocus as boolean)
         m.crumb.text = "Kids"
     end if
 
+    m.rows.rowItemSize = rowSizes
     m.rows.content = content
     m.rows.visible = true
     m.rows.SetFocus(true)
@@ -277,7 +318,7 @@ function buildContinueRow(ws as object) as dynamic
         if ws.DoesExist(mv.id) then
             v = ws[mv.id]
             if v.w = 0 and v.p > 120 and v.d > 0 and v.p < v.d * 0.95 then
-                entries.Push({ t: v.t, node: movieCell(mv, ws) })
+                entries.Push({ t: v.t, node: movieWideCell(mv, ws) })
             end if
         end if
     end for
@@ -287,10 +328,7 @@ function buildContinueRow(ws as object) as dynamic
                 if ws.DoesExist(ep.id) then
                     v = ws[ep.id]
                     if v.w = 0 and v.p > 120 and v.d > 0 and v.p < v.d * 0.95 then
-                        label = sh.title + " S" + season.n.toStr() + "E" + ep.e.toStr()
-                        poster = m.catalog.root + sh.dir + "/poster.jpg"
-                        pct = progressFor(ws, ep.id)
-                        entries.Push({ t: v.t, node: cellNode(label, poster, pct, { kind: "episode", showId: sh.id, epId: ep.id }) })
+                        entries.Push({ t: v.t, node: epCell(sh, season, ep, ws, true) })
                     end if
                 end if
             end for
@@ -323,12 +361,11 @@ sub showSeries(sh as object, resetFocus as boolean)
         row = CreateObject("roSGNode", "ContentNode")
         row.title = "Season " + season.n.toStr()
         for each ep in season.eps
-            label = "E" + ep.e.toStr() + " " + ep.title
-            pct = progressFor(ws, ep.id)
-            row.AppendChild(cellNode(label, m.catalog.root + sh.dir + "/poster.jpg", pct, { kind: "episode", showId: sh.id, epId: ep.id }))
+            row.AppendChild(epCell(sh, season, ep, ws, false))
         end for
         content.AppendChild(row)
     end for
+    m.rows.rowItemSize = [[348, 254]]
     m.rows.content = content
     m.rows.visible = true
     m.rows.SetFocus(true)
@@ -572,18 +609,27 @@ sub runSearch(query as string)
         for each season in sh.seasons
             for each ep in season.eps
                 if nE < 40 and LCase(ep.title).Instr(q) >= 0 then
-                    label = sh.title + " S" + season.n.toStr() + "E" + ep.e.toStr()
-                    poster = m.catalog.root + sh.dir + "/poster.jpg"
-                    epRow.AppendChild(cellNode(label, poster, progressFor(ws, ep.id), { kind: "episode", showId: sh.id, epId: ep.id }))
+                    epRow.AppendChild(epCell(sh, season, ep, ws, true))
                     nE = nE + 1
                 end if
             end for
         end for
     end for
     content = CreateObject("roSGNode", "ContentNode")
-    if nM > 0 then content.AppendChild(movieRow)
-    if nS > 0 then content.AppendChild(showRow)
-    if nE > 0 then content.AppendChild(epRow)
+    sizes = []
+    if nM > 0 then
+        content.AppendChild(movieRow)
+        sizes.Push([196, 294])
+    end if
+    if nS > 0 then
+        content.AppendChild(showRow)
+        sizes.Push([196, 294])
+    end if
+    if nE > 0 then
+        content.AppendChild(epRow)
+        sizes.Push([348, 254])
+    end if
+    if sizes.Count() > 0 then m.searchRows.rowItemSize = sizes
     pushView()
     hideAll()
     m.view = "search"

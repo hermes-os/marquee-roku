@@ -2,11 +2,12 @@
 ' Publishes twice when possible: cached catalog immediately (fast boot),
 ' then the fresh scan only if the library signature changed.
 '
-' Catalog shape (v1):
+' Catalog shape (v3):
 '   { v, sig, root, fromCache,
 '     movies: [{ id, dir, file, srt, title, year, genre, fanart }],
 '     shows:  [{ id, dir, title, year, fanart,
-'                seasons: [{ n, eps: [{ id, file, s, e, title, srt, ord }] }] }] }
+'                seasons: [{ n, eps: [{ id, file, s, e, title, srt, ord, th }] }] }] }
+' th=1 when a sidecar episode thumbnail (<basename>.jpg) sits beside the file.
 ' All paths are relative to root. Poster is dir + "/poster.jpg" (census: always present).
 
 sub init()
@@ -26,7 +27,7 @@ sub run()
     end if
     if cachedText <> invalid and cachedText <> "" then
         cat = ParseJson(cachedText)
-        if cat <> invalid and cat.v = 2 and cat.movies <> invalid and cat.shows <> invalid then
+        if cat <> invalid and cat.v = 4 and cat.movies <> invalid and cat.shows <> invalid then
             cat.root = root
             cat.fromCache = true
             cachedSig = cat.sig
@@ -39,7 +40,7 @@ sub run()
     if root = "" then
         print "CATALOG: no source root"
         if not published then
-            m.top.catalog = { v: 2, sig: "", root: "", fromCache: false, movies: [], shows: [] }
+            m.top.catalog = { v: 4, sig: "", root: "", fromCache: false, movies: [], shows: [] }
         end if
         return
     end if
@@ -131,7 +132,7 @@ function scanAll(fs as object, root as string) as object
                     idText = idText + entry.id
                     for each season in entry.seasons
                         for each ep in season.eps
-                            idText = idText + ep.id
+                            idText = idText + ep.id + ep.th.toStr()
                         end for
                     end for
                 end if
@@ -140,7 +141,7 @@ function scanAll(fs as object, root as string) as object
     end if
     shows.SortBy("title")
 
-    return { v: 2, sig: sha8(idText), root: root, fromCache: false, movies: movies, shows: shows }
+    return { v: 4, sig: sha8(idText), root: root, fromCache: false, movies: movies, shows: shows }
 end function
 
 function scanMovieDir(fs as object, genre as string, dirName as string, path as string) as dynamic
@@ -190,9 +191,12 @@ function scanSeasonDir(fs as object, rxEp as object, showDir as string, seasonNa
     listing = fs.GetDirectoryListing(path)
     if listing = invalid then return eps
     srts = {}
+    jpgs = {}
     for each f in listing
-        if not isJunkName(f) and Right(LCase(f), 4) = ".srt" then
-            srts[LCase(Left(f, Len(f) - 4))] = f
+        if not isJunkName(f) then
+            lf2 = LCase(f)
+            if Right(lf2, 4) = ".srt" then srts[Left(lf2, Len(lf2) - 4)] = f
+            if Right(lf2, 4) = ".jpg" then jpgs[Left(lf2, Len(lf2) - 4)] = true
         end if
     end for
     for each f in listing
@@ -209,8 +213,10 @@ function scanSeasonDir(fs as object, rxEp as object, showDir as string, seasonNa
                     srt = ""
                     if srts.DoesExist(base) then srt = srts[base]
                     if srt = "" and srts.DoesExist(base + ".en") then srt = srts[base + ".en"]
+                    th = 0
+                    if jpgs.DoesExist(base) then th = 1
                     rel = showDir + "/" + seasonName + "/" + f
-                    eps.Push({ id: sha8(rel), file: seasonName + "/" + f, s: s, e: e, title: epTitle, srt: srt, ord: s * 1000 + e })
+                    eps.Push({ id: sha8(rel), file: seasonName + "/" + f, s: s, e: e, title: epTitle, srt: srt, ord: s * 1000 + e, th: th })
                 end if
             end if
         end if
@@ -230,13 +236,36 @@ function epTitleFrom(fileName as string, epNum as integer) as string
     end for
     if dot > 1 then base = Left(base, dot - 1)
     sep = base.Instr(" - ")
-    if sep >= 0 then return Mid(base, sep + 4)
-    ' scene-style dotted name: drop everything through SxxEyy, then quality tokens
-    rx = CreateObject("roRegex", "^.*?S\d+\s*E\d+[. ]*", "i")
+    if sep >= 0 then
+        tail = Mid(base, sep + 4)
+        ' tail may itself lead with the episode token: "1x00 - House of Bloo's"
+        rxLead = CreateObject("roRegex", "^(S\d+\s*E\d+|\d+x\d+)\s*-?\s*", "i")
+        tail = rxLead.Replace(tail, "")
+        return cleanTitleTail(tail, epNum)
+    end if
+    ' no " - ": strip everything through SxxEyy / NxNN, then clean the tail
+    rx = CreateObject("roRegex", "^.*?(S\d+\s*E\d+|\d+x\d+)[. _-]*", "i")
     t = rx.Replace(base, "")
-    junk = CreateObject("roRegex", "(?:^|[. ])(?:480p|720p|1080p|2160p|WEB|WEBRip|WEB-DL|BluRay|HDTV|DVDRip|x264|x265|HEVC|AAC|DDP.*|REPACK)(?=[. ]|$)", "i")
-    t = junk.ReplaceAll(t, "")
-    t = t.Replace(".", " ").Trim()
-    if t = "" then return "Episode " + epNum.toStr()
-    return t
+    return cleanTitleTail(t, epNum)
+end function
+
+function cleanTitleTail(raw as string, epNum as integer) as string
+    t = raw.Replace(".", " ").Replace("_", " ")
+    junk = CreateObject("roRegex", "^(480p|720p|1080p|2160p|4k|uhd|hdr|hdr10|dv|sdr|web|webrip|web-dl|webdl|bluray|blu-ray|brrip|bdrip|hdtv|dvdrip|dvd|remux|x264|x265|h264|h265|hevc|avc|xvid|divx|aac|aac2|ac3|eac3|dd|ddp|dd5|ddp5|dts|atmos|truehd|10bit|8bit|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|roku|repack|proper|internal|limited|remastered|extended|unrated|uncut|multi|dual|dubbed|subbed|complete|-\w+)$", "i")
+    words = t.Split(" ")
+    keep = []
+    for each w in words
+        if w <> "" then
+            if junk.IsMatch(w) then exit for
+            keep.Push(w)
+        end if
+    end for
+    out = ""
+    for each w in keep
+        if out <> "" then out = out + " "
+        out = out + w
+    end for
+    out = out.Trim()
+    if out = "" then return "Episode " + epNum.toStr()
+    return out
 end function

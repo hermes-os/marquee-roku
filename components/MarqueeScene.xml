@@ -9,7 +9,7 @@
             <Rectangle id="scrim" width="1280" height="720" color="0x0d0b1aB0"/>
 
             <!-- Header -->
-            <Poster id="brand" uri="pkg:/images/wordmark.png" translation="[60,26]" width="256" height="46" loadDisplayMode="scaleToFit"/>
+            <Poster id="brand" uri="pkg:/images/wordmark.png" translation="[60,26]" width="253" height="46" loadDisplayMode="scaleToFit"/>
             <Label id="crumb" text="" translation="[350,42]" color="0x9b8fb0FF"/>
             <Label id="clockLbl" text="" translation="[1080,42]" width="140" horizAlign="right" color="0x9b8fb0FF"/>
 
