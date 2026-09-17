@@ -4,14 +4,14 @@
     <script type="text/brightscript" uri="pkg:/components/Utils.brs"/>
     <script type="text/brightscript" uri="pkg:/components/WatchState.brs"/>
     <children>
-        <Rectangle id="bg" width="1280" height="720" color="0x16161eFF">
+        <Rectangle id="bg" width="1280" height="720" color="0x0d0b1aFF">
             <Poster id="backdrop" width="1280" height="720" loadDisplayMode="scaleToZoom" opacity="0.18"/>
-            <Rectangle id="scrim" width="1280" height="720" color="0x16161eB0"/>
+            <Rectangle id="scrim" width="1280" height="720" color="0x0d0b1aB0"/>
 
             <!-- Header -->
-            <Label id="brand" text="MARQUEE" translation="[60,34]" color="0xc0caf5FF"/>
-            <Label id="crumb" text="" translation="[240,42]" color="0x565f89FF"/>
-            <Label id="clockLbl" text="" translation="[1080,42]" width="140" horizAlign="right" color="0x565f89FF"/>
+            <Poster id="brand" uri="pkg:/images/wordmark.png" translation="[60,26]" width="256" height="46" loadDisplayMode="scaleToFit"/>
+            <Label id="crumb" text="" translation="[350,42]" color="0x9b8fb0FF"/>
+            <Label id="clockLbl" text="" translation="[1080,42]" width="140" horizAlign="right" color="0x9b8fb0FF"/>
 
             <!-- Browse: one RowList reused for every browse context -->
             <RowList
@@ -27,23 +27,40 @@
                 showRowLabel="true"
                 rowFocusAnimationStyle="fixedFocusWrap"
                 vertFocusAnimationStyle="fixedFocus"
-                focusBitmapBlendColor="0x7aa2f7FF"
+                focusBitmapBlendColor="0x7b5ea7FF"
+                visible="false"/>
+
+            <Label id="searchStatus" text="" translation="[60,120]" color="0x9b8fb0FF" visible="false"/>
+            <RowList
+                id="searchRows"
+                translation="[60,170]"
+                itemComponentName="PosterCell"
+                itemSize="[1160,294]"
+                numRows="2"
+                rowItemSize="[[196,294]]"
+                itemSpacing="[0,64]"
+                rowItemSpacing="[[18,0]]"
+                rowLabelOffset="[[0,14]]"
+                showRowLabel="true"
+                rowFocusAnimationStyle="fixedFocusWrap"
+                vertFocusAnimationStyle="fixedFocus"
+                focusBitmapBlendColor="0x7b5ea7FF"
                 visible="false"/>
 
             <!-- Detail overlay (movie or episode confirm) -->
             <Group id="detail" visible="false">
-                <Rectangle width="1280" height="720" color="0x16161eE8"/>
+                <Rectangle width="1280" height="720" color="0x0d0b1aE8"/>
                 <Poster id="detailPoster" translation="[100,140]" width="293" height="440" loadDisplayMode="scaleToFit"/>
-                <Label id="detailTitle" translation="[450,150]" width="730" color="0xc0caf5FF" wrap="true" maxLines="2"/>
-                <Label id="detailMeta" translation="[450,260]" width="730" color="0x565f89FF"/>
+                <Label id="detailTitle" translation="[450,150]" width="730" color="0xf5f0ebFF" wrap="true" maxLines="2"/>
+                <Label id="detailMeta" translation="[450,260]" width="730" color="0x9b8fb0FF"/>
                 <LabelList
                     id="detailActions"
                     translation="[450,330]"
                     itemSize="[500,58]"
                     numRows="4"
-                    color="0xc0caf5FF"
-                    focusedColor="0x1a1b26FF"
-                    focusBitmapBlendColor="0x7aa2f7FF">
+                    color="0xf5f0ebFF"
+                    focusedColor="0x0d0b1aFF"
+                    focusBitmapBlendColor="0x7b5ea7FF">
 
                 </LabelList>
             </Group>
@@ -52,8 +69,8 @@
             <Video id="player" width="1280" height="720" visible="false" enableUI="true"/>
 
             <!-- Empty / scanning states -->
-            <Label id="stateLbl" text="Looking for the Tape Machine drive..." translation="[0,330]" width="1280" horizAlign="center" color="0x565f89FF"/>
-            <Label id="hintLbl" text="" translation="[0,600]" width="1280" horizAlign="center" color="0x3b4261FF" visible="true"/>
+            <Label id="stateLbl" text="Looking for the Tape Machine drive..." translation="[0,330]" width="1280" horizAlign="center" color="0x9b8fb0FF"/>
+            <Label id="hintLbl" text="" translation="[0,600]" width="1280" horizAlign="center" color="0x6b6178FF" visible="true"/>
         </Rectangle>
     </children>
 </component>

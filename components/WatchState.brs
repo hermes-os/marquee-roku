@@ -55,3 +55,15 @@ sub wsPrune(maxN as integer)
     end for
     sec.Flush()
 end sub
+
+function wsFlagGet(name as string) as string
+    sec = CreateObject("roRegistrySection", "marqueeflags")
+    if sec.Exists(name) then return sec.Read(name)
+    return ""
+end function
+
+sub wsFlagSet(name as string, value as string)
+    sec = CreateObject("roRegistrySection", "marqueeflags")
+    sec.Write(name, value)
+    sec.Flush()
+end sub

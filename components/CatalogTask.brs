@@ -26,7 +26,7 @@ sub run()
     end if
     if cachedText <> invalid and cachedText <> "" then
         cat = ParseJson(cachedText)
-        if cat <> invalid and cat.v = 1 and cat.movies <> invalid and cat.shows <> invalid then
+        if cat <> invalid and cat.v = 2 and cat.movies <> invalid and cat.shows <> invalid then
             cat.root = root
             cat.fromCache = true
             cachedSig = cat.sig
@@ -39,7 +39,7 @@ sub run()
     if root = "" then
         print "CATALOG: no source root"
         if not published then
-            m.top.catalog = { v: 1, sig: "", root: "", fromCache: false, movies: [], shows: [] }
+            m.top.catalog = { v: 2, sig: "", root: "", fromCache: false, movies: [], shows: [] }
         end if
         return
     end if
@@ -140,7 +140,7 @@ function scanAll(fs as object, root as string) as object
     end if
     shows.SortBy("title")
 
-    return { v: 1, sig: sha8(idText), root: root, fromCache: false, movies: movies, shows: shows }
+    return { v: 2, sig: sha8(idText), root: root, fromCache: false, movies: movies, shows: shows }
 end function
 
 function scanMovieDir(fs as object, genre as string, dirName as string, path as string) as dynamic
@@ -204,7 +204,7 @@ function scanSeasonDir(fs as object, rxEp as object, showDir as string, seasonNa
                 if match.Count() = 3 then
                     s = Val(match[1])
                     e = Val(match[2])
-                    epTitle = epTitleFrom(f)
+                    epTitle = epTitleFrom(f, e)
                     base = Left(lf, Len(lf) - 4)
                     srt = ""
                     if srts.DoesExist(base) then srt = srts[base]
@@ -219,7 +219,7 @@ function scanSeasonDir(fs as object, rxEp as object, showDir as string, seasonNa
     return eps
 end function
 
-function epTitleFrom(fileName as string) as string
+function epTitleFrom(fileName as string, epNum as integer) as string
     base = fileName
     dot = 0
     for i = Len(base) to 1 step -1
@@ -231,5 +231,12 @@ function epTitleFrom(fileName as string) as string
     if dot > 1 then base = Left(base, dot - 1)
     sep = base.Instr(" - ")
     if sep >= 0 then return Mid(base, sep + 4)
-    return base
+    ' scene-style dotted name: drop everything through SxxEyy, then quality tokens
+    rx = CreateObject("roRegex", "^.*?S\d+\s*E\d+[. ]*", "i")
+    t = rx.Replace(base, "")
+    junk = CreateObject("roRegex", "(?:^|[. ])(?:480p|720p|1080p|2160p|WEB|WEBRip|WEB-DL|BluRay|HDTV|DVDRip|x264|x265|HEVC|AAC|DDP.*|REPACK)(?=[. ]|$)", "i")
+    t = junk.ReplaceAll(t, "")
+    t = t.Replace(".", " ").Trim()
+    if t = "" then return "Episode " + epNum.toStr()
+    return t
 end function

@@ -24,12 +24,31 @@ direction.
 - Watch state in the Roku registry (position saved every 10s of playback,
   watched on finish, pruned to the most recent 400 items).
 - Sidecar `.srt` subtitles offered to the player when present.
+- Continuous play for shows: an episode finishing rolls straight into the
+  next one (season boundaries included); the last episode returns to browse.
+- Search (keyboard dialog) across movie titles, show names, and episode
+  titles, with results in rows. Respects kids mode.
+- Kids profile: a registry-persisted mode that limits the lineup to the
+  Family genre and a named allowlist of kid-safe series. Toggled by the
+  Kids / Exit Kids tiles; survives app restarts; gates search, Continue
+  Watching, Play Something, and direct lookups so stale cards can't leak
+  adult titles.
 - Missing drive shows "drive not found" and keeps the catalog; it never
   treats an unplugged source as an empty library.
 
 ## Episode filename forms recognized
 
 `SxxEyy`, `Sxx Eyy`, and `NxNN` (e.g. `1x07`), case-insensitive.
+
+## Branding
+
+Official Marquee theme colors from the desktop build's `Theme.qml`
+(#0d0b1a background, #7b5ea7 focus purple, #d4af5c-#c9a84c gold gradient,
+#f5f0eb/#9b8fb0 text). The film-reel logo (`Marqueelogo.PNG`) is composited
+into the app icon, splash, and header wordmark by `tools/` at asset-build
+time; utility tiles (Search, Play Something, Kids) are generated in the same
+palette. Regenerate with the PIL block in the repo history if the logo
+changes.
 
 ## Dev loop
 

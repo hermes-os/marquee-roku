@@ -24,6 +24,6 @@ sub onContent()
 end sub
 
 sub onFocus()
-    m.caption.color = &h9aa5ceFF
-    if m.top.focusPercent > 0.5 then m.caption.color = &hc0caf5FF
+    m.caption.color = &h9b8fb0FF
+    if m.top.focusPercent > 0.5 then m.caption.color = &hf5f0ebFF
 end sub

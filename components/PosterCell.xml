@@ -6,11 +6,11 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/PosterCell.brs"/>
     <children>
-        <Rectangle id="card" width="196" height="264" color="0x1f2335FF">
+        <Rectangle id="card" width="196" height="264" color="0x1a1525FF">
             <Poster id="art" width="196" height="264" loadDisplayMode="scaleToZoom" loadWidth="196" loadHeight="264"/>
             <Rectangle id="labelBand" width="196" height="264" color="0x00000000"/>
         </Rectangle>
-        <Label id="caption" translation="[0,268]" width="196" height="26" horizAlign="center" color="0x9aa5ceFF"/>
-        <Rectangle id="progress" translation="[0,258]" width="0" height="6" color="0x7aa2f7FF"/>
+        <Label id="caption" translation="[0,268]" width="196" height="26" horizAlign="center" color="0x9b8fb0FF"/>
+        <Rectangle id="progress" translation="[0,258]" width="0" height="6" color="0xc9a84cFF"/>
     </children>
 </component>

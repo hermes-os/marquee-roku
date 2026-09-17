@@ -31,6 +31,12 @@ sub init()
     m.playingItem = invalid
     m.lastSavedPos = -10
     m.rowsFocusMemo = {}
+    m.kidsMode = wsFlagGet("kidsmode") = "1"
+    m.searchRows = m.top.findNode("searchRows")
+    m.searchStatus = m.top.findNode("searchStatus")
+    m.searchRows.observeField("rowItemSelected", "onSearchItemSelected")
+    m.keyboardDialog = invalid
+    m.autoNext = invalid
 
     m.player.observeField("state", "onPlayerState")
     m.player.observeField("position", "onPlayerPosition")
@@ -52,12 +58,12 @@ sub init()
 end sub
 
 sub applyFonts()
-    setFont(m.top.findNode("brand"), "font:MediumBoldSystemFont", 34)
     setFont(m.crumb, "font:MediumSystemFont", 24)
     setFont(m.clockLbl, "font:MediumSystemFont", 24)
     setFont(m.detailTitle, "font:LargeBoldSystemFont", 44)
     setFont(m.detailMeta, "font:MediumSystemFont", 26)
     setFont(m.stateLbl, "font:MediumSystemFont", 30)
+    setFont(m.searchStatus, "font:MediumSystemFont", 24)
     setFont(m.hintLbl, "font:MediumSystemFont", 22)
     setListFonts(m.detailActions, 28)
 end sub
@@ -116,6 +122,48 @@ sub onCatalog()
     ' other views keep their context; new catalog applies next navigation
 end sub
 
+' ---------- kids profile ----------
+
+' Kids lineup: Family movies only (Educational holds adult documentaries);
+' plus the kid-safe series set.
+function kidsAllowedGenre(g as string) as boolean
+    return g = "Family"
+end function
+
+function kidsAllowedShow(sh as object) as boolean
+    allow = ["Bluey", "Bluey Minisodes", "Bill Nye the Science Guy", "The Magic School Bus", "Captain Planet and the Planeteers", "Foster's Home for Imaginary Friends", "Hey Arnold!"]
+    for each name in allow
+        if sh.title = name then return true
+    end for
+    return false
+end function
+
+function visibleMovies() as object
+    if not m.kidsMode then return m.catalog.movies
+    out = []
+    for each mv in m.catalog.movies
+        if kidsAllowedGenre(mv.genre) then out.Push(mv)
+    end for
+    return out
+end function
+
+function visibleShows() as object
+    if not m.kidsMode then return m.catalog.shows
+    out = []
+    for each sh in m.catalog.shows
+        if kidsAllowedShow(sh) then out.Push(sh)
+    end for
+    return out
+end function
+
+sub setKidsMode(on as boolean)
+    m.kidsMode = on
+    flag = "0"
+    if on then flag = "1"
+    wsFlagSet("kidsmode", flag)
+    showHome(true)
+end sub
+
 ' ---------- content node builders ----------
 
 function cellNode(title as string, posterUri as string, pct as integer, payload as object) as object
@@ -169,10 +217,11 @@ sub showHome(resetFocus as boolean)
     end if
 
     ' Shows row
-    if m.catalog.shows.Count() > 0 then
+    shows = visibleShows()
+    if shows.Count() > 0 then
         row = CreateObject("roSGNode", "ContentNode")
         row.title = "Shows"
-        for each sh in m.catalog.shows
+        for each sh in shows
             row.AppendChild(showCell(sh))
         end for
         content.AppendChild(row)
@@ -182,7 +231,7 @@ sub showHome(resetFocus as boolean)
     ' Genre rows with Play Something as the first cell of the first genre row
     byGenre = {}
     genreOrder = []
-    for each mv in m.catalog.movies
+    for each mv in visibleMovies()
         if not byGenre.DoesExist(mv.genre) then
             byGenre[mv.genre] = []
             genreOrder.Push(mv.genre)
@@ -195,7 +244,13 @@ sub showHome(resetFocus as boolean)
         row = CreateObject("roSGNode", "ContentNode")
         row.title = g
         if first then
-            row.AppendChild(cellNode("Play Something", "pkg:/images/shuffle.png", 0, { kind: "shuffle" }))
+            row.AppendChild(cellNode("Search", "pkg:/images/tile-search.png", 0, { kind: "search" }))
+            row.AppendChild(cellNode("Play Something", "pkg:/images/tile-shuffle.png", 0, { kind: "shuffle" }))
+            if m.kidsMode then
+                row.AppendChild(cellNode("Exit Kids", "pkg:/images/tile-kids-exit.png", 0, { kind: "kidsoff" }))
+            else
+                row.AppendChild(cellNode("Kids", "pkg:/images/tile-kids.png", 0, { kind: "kidson" }))
+            end if
             first = false
         end if
         for each mv in byGenre[g]
@@ -204,6 +259,9 @@ sub showHome(resetFocus as boolean)
         content.AppendChild(row)
         rowSizes.Push([196, 294])
     end for
+    if m.kidsMode then
+        m.crumb.text = "Kids"
+    end if
 
     m.rows.content = content
     m.rows.visible = true
@@ -215,7 +273,7 @@ end sub
 
 function buildContinueRow(ws as object) as dynamic
     entries = []
-    for each mv in m.catalog.movies
+    for each mv in visibleMovies()
         if ws.DoesExist(mv.id) then
             v = ws[mv.id]
             if v.w = 0 and v.p > 120 and v.d > 0 and v.p < v.d * 0.95 then
@@ -223,7 +281,7 @@ function buildContinueRow(ws as object) as dynamic
             end if
         end if
     end for
-    for each sh in m.catalog.shows
+    for each sh in visibleShows()
         for each season in sh.seasons
             for each ep in season.eps
                 if ws.DoesExist(ep.id) then
@@ -365,6 +423,12 @@ sub onRowItemSelected()
         openEpisode(p.showId, p.epId)
     else if p.kind = "shuffle" then
         playSomething()
+    else if p.kind = "search" then
+        openSearch()
+    else if p.kind = "kidson" then
+        setKidsMode(true)
+    else if p.kind = "kidsoff" then
+        setKidsMode(false)
     end if
 end sub
 
@@ -433,10 +497,10 @@ sub playSomething()
     ' Movie-only by contract. Prefer unwatched.
     ws = wsLoadAll()
     pool = []
-    for each mv in m.catalog.movies
+    for each mv in visibleMovies()
         if not (ws.DoesExist(mv.id) and ws[mv.id].w = 1) then pool.Push(mv)
     end for
-    if pool.Count() = 0 then pool = m.catalog.movies
+    if pool.Count() = 0 then pool = visibleMovies()
     if pool.Count() = 0 then return
     pick = pool[Rnd(pool.Count()) - 1]
     print "SCENE: play something -> "; pick.title
@@ -453,6 +517,115 @@ sub playSomething()
     }, 0)
 end sub
 
+' ---------- search ----------
+
+sub openSearch()
+    m.keyboardDialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    m.keyboardDialog.title = "Search"
+    m.keyboardDialog.buttons = ["Search", "Cancel"]
+    m.keyboardDialog.observeField("buttonSelected", "onSearchButton")
+    m.keyboardDialog.observeField("wasClosed", "onSearchClosed")
+    m.top.dialog = m.keyboardDialog
+end sub
+
+sub onSearchButton()
+    idx = m.keyboardDialog.buttonSelected
+    query = ""
+    if idx = 0 then query = m.keyboardDialog.text
+    m.keyboardDialog.close = true
+    if query <> "" then runSearch(query)
+end sub
+
+sub onSearchClosed()
+    if m.keyboardDialog <> invalid then
+        m.keyboardDialog.unobserveField("buttonSelected")
+        m.keyboardDialog.unobserveField("wasClosed")
+        m.keyboardDialog = invalid
+    end if
+end sub
+
+sub runSearch(query as string)
+    q = LCase(query)
+    ws = wsLoadAll()
+    movieRow = CreateObject("roSGNode", "ContentNode")
+    movieRow.title = "Movies"
+    nM = 0
+    for each mv in visibleMovies()
+        if LCase(mv.title).Instr(q) >= 0 then
+            movieRow.AppendChild(movieCell(mv, ws))
+            nM = nM + 1
+        end if
+    end for
+    showRow = CreateObject("roSGNode", "ContentNode")
+    showRow.title = "Shows"
+    nS = 0
+    for each sh in visibleShows()
+        if LCase(sh.title).Instr(q) >= 0 then
+            showRow.AppendChild(showCell(sh))
+            nS = nS + 1
+        end if
+    end for
+    epRow = CreateObject("roSGNode", "ContentNode")
+    epRow.title = "Episodes"
+    nE = 0
+    for each sh in visibleShows()
+        for each season in sh.seasons
+            for each ep in season.eps
+                if nE < 40 and LCase(ep.title).Instr(q) >= 0 then
+                    label = sh.title + " S" + season.n.toStr() + "E" + ep.e.toStr()
+                    poster = m.catalog.root + sh.dir + "/poster.jpg"
+                    epRow.AppendChild(cellNode(label, poster, progressFor(ws, ep.id), { kind: "episode", showId: sh.id, epId: ep.id }))
+                    nE = nE + 1
+                end if
+            end for
+        end for
+    end for
+    content = CreateObject("roSGNode", "ContentNode")
+    if nM > 0 then content.AppendChild(movieRow)
+    if nS > 0 then content.AppendChild(showRow)
+    if nE > 0 then content.AppendChild(epRow)
+    pushView()
+    hideAll()
+    m.view = "search"
+    m.crumb.text = "Search: " + query
+    total = nM + nS + nE
+    if total = 0 then
+        m.searchStatus.text = "Nothing matched " + Chr(34) + query + Chr(34)
+        m.searchStatus.visible = true
+        m.searchRows.visible = false
+        ' keep remote alive: focus falls back to scene for Back handling
+        m.top.SetFocus(true)
+    else
+        m.searchStatus.text = total.toStr() + " results"
+        m.searchStatus.visible = true
+        m.searchRows.content = content
+        m.searchRows.visible = true
+        m.searchRows.SetFocus(true)
+        m.searchRows.jumpToRowItem = [0, 0]
+    end if
+end sub
+
+sub onSearchItemSelected()
+    sel = m.searchRows.rowItemSelected
+    row = m.searchRows.content.GetChild(sel[0])
+    if row = invalid then return
+    cell = row.GetChild(sel[1])
+    if cell = invalid then return
+    p = cell.payload
+    if p = invalid then return
+    if p.kind = "movie" then
+        openMovie(p.id)
+    else if p.kind = "show" then
+        sh = findShow(p.id)
+        if sh <> invalid then
+            pushView()
+            showSeries(sh, true)
+        end if
+    else if p.kind = "episode" then
+        openEpisode(p.showId, p.epId)
+    end if
+end sub
+
 ' ---------- playback ----------
 
 sub startPlayback(item as object, resumeAt as integer)
@@ -461,6 +634,8 @@ sub startPlayback(item as object, resumeAt as integer)
     m.view = "player"
     m.playingItem = item
     m.lastSavedPos = -10
+    m.autoNext = invalid
+    if item.kind = "episode" then m.autoNext = nextEpisodeAfter(item.id)
 
     c = CreateObject("roSGNode", "ContentNode")
     c.title = item.title
@@ -494,7 +669,14 @@ sub onPlayerState()
             wsStore(m.playingItem.id, 0, 1, 1)
             wsPrune(400)
         end if
-        stopPlayback(true)
+        if m.autoNext <> invalid then
+            nxt = m.autoNext
+            m.playingItem = invalid
+            print "SCENE: autoplay next -> "; nxt.title
+            startPlayback(nxt, 0)
+        else
+            stopPlayback(true)
+        end if
     end if
 end sub
 
@@ -520,10 +702,37 @@ sub stopPlayback(finished as boolean)
     popView()
 end sub
 
+function nextEpisodeAfter(epId as string) as dynamic
+    for each sh in visibleShows()
+        prev = false
+        for each season in sh.seasons
+            for each ep in season.eps
+                if prev then
+                    srtUri = ""
+                    if ep.srt <> "" then srtUri = m.catalog.root + sh.dir + "/" + seasonPathOf(ep.file) + ep.srt
+                    return {
+                        kind: "episode", id: ep.id,
+                        title: sh.title + "  S" + season.n.toStr() + "E" + ep.e.toStr() + "  " + ep.title,
+                        meta: "",
+                        posterUri: m.catalog.root + sh.dir + "/poster.jpg",
+                        videoUri: m.catalog.root + sh.dir + "/" + ep.file,
+                        srtUri: srtUri
+                    }
+                end if
+                if ep.id = epId then prev = true
+            end for
+        end for
+        if prev then return invalid ' last episode of the show
+    end for
+    return invalid
+end function
+
 ' ---------- view stack ----------
 
 sub hideAll()
     m.rows.visible = false
+    m.searchRows.visible = false
+    m.searchStatus.visible = false
     m.detail.visible = false
     m.stateLbl.visible = false
 end sub
@@ -575,14 +784,14 @@ end sub
 ' ---------- lookups ----------
 
 function findMovie(id as string) as dynamic
-    for each mv in m.catalog.movies
+    for each mv in visibleMovies()
         if mv.id = id then return mv
     end for
     return invalid
 end function
 
 function findShow(id as string) as dynamic
-    for each sh in m.catalog.shows
+    for each sh in visibleShows()
         if sh.id = id then return sh
     end for
     return invalid
@@ -599,7 +808,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if m.view = "detail" then
             closeDetail()
             return true
-        else if m.view = "series" then
+        else if m.view = "series" or m.view = "search" then
             popView()
             return true
         else if m.view = "home" then
