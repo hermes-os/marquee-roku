@@ -1,0 +1,610 @@
+' MarqueeScene: navigation shell + browse + playback.
+'
+' View stack model: m.view is one of
+'   "home"    - RowList: Continue Watching / Play Something+genre rows / Shows row
+'   "series"  - RowList: one row per season for the chosen show
+'   "season"  - LabelList of episodes
+'   "detail"  - overlay with actions (play/resume/restart/mark)
+'   "player"  - fullscreen Video
+' Back walks m.stack. Home key always returns to home view.
+
+sub init()
+    m.rows = m.top.findNode("rows")
+    m.detail = m.top.findNode("detail")
+    m.detailPoster = m.top.findNode("detailPoster")
+    m.detailTitle = m.top.findNode("detailTitle")
+    m.detailMeta = m.top.findNode("detailMeta")
+    m.detailActions = m.top.findNode("detailActions")
+    m.player = m.top.findNode("player")
+    m.stateLbl = m.top.findNode("stateLbl")
+    m.hintLbl = m.top.findNode("hintLbl")
+    m.crumb = m.top.findNode("crumb")
+    m.clockLbl = m.top.findNode("clockLbl")
+    m.backdrop = m.top.findNode("backdrop")
+
+    m.catalog = invalid
+    m.view = "boot"
+    m.stack = []
+    m.currentShow = invalid
+    m.currentSeason = invalid
+    m.detailItem = invalid
+    m.playingItem = invalid
+    m.lastSavedPos = -10
+    m.rowsFocusMemo = {}
+
+    m.player.observeField("state", "onPlayerState")
+    m.player.observeField("position", "onPlayerPosition")
+    m.rows.observeField("rowItemSelected", "onRowItemSelected")
+    m.detailActions.observeField("itemSelected", "onDetailAction")
+
+    m.clockTimer = CreateObject("roSGNode", "Timer")
+    m.clockTimer.duration = 30
+    m.clockTimer.repeat = true
+    m.clockTimer.observeField("fire", "onClockTick")
+    m.clockTimer.control = "start"
+    onClockTick()
+
+    applyFonts()
+
+    m.scanner = CreateObject("roSGNode", "CatalogTask")
+    m.scanner.observeField("catalog", "onCatalog")
+    m.scanner.control = "run"
+end sub
+
+sub applyFonts()
+    setFont(m.top.findNode("brand"), "font:MediumBoldSystemFont", 34)
+    setFont(m.crumb, "font:MediumSystemFont", 24)
+    setFont(m.clockLbl, "font:MediumSystemFont", 24)
+    setFont(m.detailTitle, "font:LargeBoldSystemFont", 44)
+    setFont(m.detailMeta, "font:MediumSystemFont", 26)
+    setFont(m.stateLbl, "font:MediumSystemFont", 30)
+    setFont(m.hintLbl, "font:MediumSystemFont", 22)
+    setListFonts(m.detailActions, 28)
+end sub
+
+sub setFont(n as dynamic, uri as string, size as integer)
+    if n = invalid then return
+    n.font = uri
+    n.font.size = size
+end sub
+
+sub setListFonts(lst as dynamic, size as integer)
+    if lst = invalid then return
+    lst.font = "font:MediumSystemFont"
+    lst.font.size = size
+    lst.focusedFont = "font:MediumBoldSystemFont"
+    lst.focusedFont.size = size
+end sub
+
+sub onClockTick()
+    dt = CreateObject("roDateTime")
+    dt.ToLocalTime()
+    h = dt.GetHours()
+    ampm = "AM"
+    if h >= 12 then ampm = "PM"
+    if h = 0 then h = 12
+    if h > 12 then h = h - 12
+    mn = dt.GetMinutes().toStr()
+    if dt.GetMinutes() < 10 then mn = "0" + mn
+    m.clockLbl.text = h.toStr() + ":" + mn + " " + ampm
+end sub
+
+' ---------- catalog arrival ----------
+
+sub onCatalog()
+    cat = m.scanner.catalog
+    if cat = invalid then return
+    hadCatalog = m.catalog <> invalid and m.catalog.movies.Count() > 0
+    m.catalog = cat
+    n = cat.movies.Count()
+    print "SCENE: catalog arrived movies="; n; " shows="; cat.shows.Count(); " fromCache="; cat.fromCache
+    if n = 0 and cat.shows.Count() = 0 then
+        if cat.root = "" then
+            m.stateLbl.text = "Tape Machine drive not found"
+            m.hintLbl.text = "Check the USB drive, then relaunch Marquee. The catalog is kept; nothing is lost."
+        else
+            m.stateLbl.text = "Scanning library..."
+        end if
+        m.stateLbl.visible = true
+        return
+    end if
+    m.stateLbl.visible = false
+    m.hintLbl.text = ""
+    if m.view = "boot" or m.view = "home" then
+        showHome(not hadCatalog)
+    end if
+    ' other views keep their context; new catalog applies next navigation
+end sub
+
+' ---------- content node builders ----------
+
+function cellNode(title as string, posterUri as string, pct as integer, payload as object) as object
+    n = CreateObject("roSGNode", "ContentNode")
+    n.title = title
+    n.AddFields({ posterUri: posterUri, progressPct: pct, payload: payload })
+    return n
+end function
+
+function movieCell(mv as object, ws as object) as object
+    pct = progressFor(ws, mv.id)
+    poster = m.catalog.root + mv.dir + "/poster.jpg"
+    label = mv.title
+    if mv.year > 0 then label = label + " (" + mv.year.toStr() + ")"
+    return cellNode(label, poster, pct, { kind: "movie", id: mv.id })
+end function
+
+function showCell(sh as object) as object
+    poster = m.catalog.root + sh.dir + "/poster.jpg"
+    return cellNode(sh.title, poster, 0, { kind: "show", id: sh.id })
+end function
+
+function progressFor(ws as object, id as string) as integer
+    if not ws.DoesExist(id) then return 0
+    v = ws[id]
+    if v.w = 1 then return 100
+    if v.d < 60 then return 0
+    p = Int(100 * v.p / v.d)
+    if p > 100 then p = 100
+    return p
+end function
+
+' ---------- home ----------
+
+sub showHome(resetFocus as boolean)
+    m.view = "home"
+    m.stack = []
+    m.crumb.text = ""
+    m.backdrop.uri = ""
+    hideAll()
+    ws = wsLoadAll()
+
+    content = CreateObject("roSGNode", "ContentNode")
+    rowSizes = []
+
+    ' Continue Watching (movies + episodes, most recent first, cap 15)
+    cw = buildContinueRow(ws)
+    if cw <> invalid then
+        content.AppendChild(cw)
+        rowSizes.Push([196, 294])
+    end if
+
+    ' Shows row
+    if m.catalog.shows.Count() > 0 then
+        row = CreateObject("roSGNode", "ContentNode")
+        row.title = "Shows"
+        for each sh in m.catalog.shows
+            row.AppendChild(showCell(sh))
+        end for
+        content.AppendChild(row)
+        rowSizes.Push([196, 294])
+    end if
+
+    ' Genre rows with Play Something as the first cell of the first genre row
+    byGenre = {}
+    genreOrder = []
+    for each mv in m.catalog.movies
+        if not byGenre.DoesExist(mv.genre) then
+            byGenre[mv.genre] = []
+            genreOrder.Push(mv.genre)
+        end if
+        byGenre[mv.genre].Push(mv)
+    end for
+    genreOrder.Sort()
+    first = true
+    for each g in genreOrder
+        row = CreateObject("roSGNode", "ContentNode")
+        row.title = g
+        if first then
+            row.AppendChild(cellNode("Play Something", "pkg:/images/shuffle.png", 0, { kind: "shuffle" }))
+            first = false
+        end if
+        for each mv in byGenre[g]
+            row.AppendChild(movieCell(mv, ws))
+        end for
+        content.AppendChild(row)
+        rowSizes.Push([196, 294])
+    end for
+
+    m.rows.content = content
+    m.rows.visible = true
+    m.rows.SetFocus(true)
+    if resetFocus then
+        m.rows.jumpToRowItem = [0, 0]
+    end if
+end sub
+
+function buildContinueRow(ws as object) as dynamic
+    entries = []
+    for each mv in m.catalog.movies
+        if ws.DoesExist(mv.id) then
+            v = ws[mv.id]
+            if v.w = 0 and v.p > 120 and v.d > 0 and v.p < v.d * 0.95 then
+                entries.Push({ t: v.t, node: movieCell(mv, ws) })
+            end if
+        end if
+    end for
+    for each sh in m.catalog.shows
+        for each season in sh.seasons
+            for each ep in season.eps
+                if ws.DoesExist(ep.id) then
+                    v = ws[ep.id]
+                    if v.w = 0 and v.p > 120 and v.d > 0 and v.p < v.d * 0.95 then
+                        label = sh.title + " S" + season.n.toStr() + "E" + ep.e.toStr()
+                        poster = m.catalog.root + sh.dir + "/poster.jpg"
+                        pct = progressFor(ws, ep.id)
+                        entries.Push({ t: v.t, node: cellNode(label, poster, pct, { kind: "episode", showId: sh.id, epId: ep.id }) })
+                    end if
+                end if
+            end for
+        end for
+    end for
+    if entries.Count() = 0 then return invalid
+    entries.SortBy("t")
+    entries.Reverse()
+    row = CreateObject("roSGNode", "ContentNode")
+    row.title = "Continue Watching"
+    n = 0
+    for each e in entries
+        if n < 15 then row.AppendChild(e.node)
+        n = n + 1
+    end for
+    return row
+end function
+
+' ---------- series / season ----------
+
+sub showSeries(sh as object, resetFocus as boolean)
+    m.view = "series"
+    m.currentShow = sh
+    m.crumb.text = sh.title
+    hideAll()
+    m.backdrop.uri = m.catalog.root + sh.dir + "/fanart.jpg"
+    ws = wsLoadAll()
+    content = CreateObject("roSGNode", "ContentNode")
+    for each season in sh.seasons
+        row = CreateObject("roSGNode", "ContentNode")
+        row.title = "Season " + season.n.toStr()
+        for each ep in season.eps
+            label = "E" + ep.e.toStr() + " " + ep.title
+            pct = progressFor(ws, ep.id)
+            row.AppendChild(cellNode(label, m.catalog.root + sh.dir + "/poster.jpg", pct, { kind: "episode", showId: sh.id, epId: ep.id }))
+        end for
+        content.AppendChild(row)
+    end for
+    m.rows.content = content
+    m.rows.visible = true
+    m.rows.SetFocus(true)
+    if resetFocus then m.rows.jumpToRowItem = [0, 0]
+end sub
+
+' ---------- detail overlay ----------
+
+sub showDetail(item as object)
+    ' item: { kind, title, meta, posterUri, videoUri, srtUri, id }
+    m.view = "detail"
+    m.detailItem = item
+    m.detailTitle.text = item.title
+    m.detailMeta.text = item.meta
+    m.detailPoster.uri = item.posterUri
+    ws = wsLoadAll()
+    actions = CreateObject("roSGNode", "ContentNode")
+    m.detailActionIds = []
+    resume = 0
+    if ws.DoesExist(item.id) then
+        v = ws[item.id]
+        if v.w = 0 and v.p > 120 and v.p < v.d * 0.95 then resume = v.p
+    end if
+    if resume > 0 then
+        addAction(actions, "Resume from " + fmtTime(resume), "resume")
+        addAction(actions, "Play from beginning", "restart")
+    else
+        addAction(actions, "Play", "play")
+    end if
+    watched = ws.DoesExist(item.id) and ws[item.id].w = 1
+    if watched then
+        addAction(actions, "Mark unwatched", "unwatch")
+    else
+        addAction(actions, "Mark watched", "watch")
+    end if
+    m.detailResume = resume
+    m.detailActions.content = actions
+    m.detail.visible = true
+    m.detailActions.jumpToItem = 0
+    m.detailActions.SetFocus(true)
+end sub
+
+sub addAction(parent as object, label as string, actionId as string)
+    n = CreateObject("roSGNode", "ContentNode")
+    n.title = label
+    parent.AppendChild(n)
+    m.detailActionIds.Push(actionId)
+end sub
+
+sub onDetailAction()
+    idx = m.detailActions.itemSelected
+    if idx < 0 or idx >= m.detailActionIds.Count() then return
+    act = m.detailActionIds[idx]
+    item = m.detailItem
+    if act = "resume" then
+        startPlayback(item, m.detailResume)
+    else if act = "play" or act = "restart" then
+        startPlayback(item, 0)
+    else if act = "watch" then
+        wsStore(item.id, 0, 1, 1)
+        closeDetail()
+    else if act = "unwatch" then
+        wsDelete(item.id)
+        closeDetail()
+    end if
+end sub
+
+sub closeDetail()
+    m.detail.visible = false
+    popView()
+end sub
+
+' ---------- selection handlers ----------
+
+sub onRowItemSelected()
+    sel = m.rows.rowItemSelected
+    row = m.rows.content.GetChild(sel[0])
+    if row = invalid then return
+    cell = row.GetChild(sel[1])
+    if cell = invalid then return
+    p = cell.payload
+    if p = invalid then return
+    if p.kind = "movie" then
+        openMovie(p.id)
+    else if p.kind = "show" then
+        sh = findShow(p.id)
+        if sh <> invalid then
+            pushView()
+            showSeries(sh, true)
+        end if
+    else if p.kind = "episode" then
+        openEpisode(p.showId, p.epId)
+    else if p.kind = "shuffle" then
+        playSomething()
+    end if
+end sub
+
+sub openMovie(id as string)
+    mv = findMovie(id)
+    if mv = invalid then return
+    meta = mv.genre
+    if mv.year > 0 then meta = mv.year.toStr() + "  ·  " + meta
+    if mv.srt <> "" then meta = meta + "  ·  subtitles"
+    pushView()
+    srtUri = ""
+    if mv.srt <> "" then srtUri = m.catalog.root + mv.dir + "/" + mv.srt
+    showDetail({
+        kind: "movie", id: mv.id,
+        title: titleFor(mv),
+        meta: meta,
+        posterUri: m.catalog.root + mv.dir + "/poster.jpg",
+        videoUri: m.catalog.root + mv.dir + "/" + mv.file,
+        srtUri: srtUri
+    })
+end sub
+
+function titleFor(mv as object) as string
+    if mv.year > 0 then return mv.title + " (" + mv.year.toStr() + ")"
+    return mv.title
+end function
+
+sub openEpisode(showId as string, epId as string)
+    sh = findShow(showId)
+    if sh = invalid then return
+    for each season in sh.seasons
+        for each ep in season.eps
+            if ep.id = epId then
+                meta = sh.title + "  ·  Season " + season.n.toStr() + "  ·  Episode " + ep.e.toStr()
+                if ep.srt <> "" then meta = meta + "  ·  subtitles"
+                pushView()
+                srtUri = ""
+                if ep.srt <> "" then srtUri = m.catalog.root + sh.dir + "/" + seasonPathOf(ep.file) + ep.srt
+                showDetail({
+                    kind: "episode", id: ep.id,
+                    title: ep.title,
+                    meta: meta,
+                    posterUri: m.catalog.root + sh.dir + "/poster.jpg",
+                    videoUri: m.catalog.root + sh.dir + "/" + ep.file,
+                    srtUri: srtUri
+                })
+                return
+            end if
+        end for
+    end for
+end sub
+
+function seasonPathOf(epFile as string) as string
+    slash = 0
+    for i = Len(epFile) to 1 step -1
+        if Mid(epFile, i, 1) = "/" then
+            slash = i
+            exit for
+        end if
+    end for
+    if slash = 0 then return ""
+    return Left(epFile, slash)
+end function
+
+sub playSomething()
+    ' Movie-only by contract. Prefer unwatched.
+    ws = wsLoadAll()
+    pool = []
+    for each mv in m.catalog.movies
+        if not (ws.DoesExist(mv.id) and ws[mv.id].w = 1) then pool.Push(mv)
+    end for
+    if pool.Count() = 0 then pool = m.catalog.movies
+    if pool.Count() = 0 then return
+    pick = pool[Rnd(pool.Count()) - 1]
+    print "SCENE: play something -> "; pick.title
+    srtUri = ""
+    if pick.srt <> "" then srtUri = m.catalog.root + pick.dir + "/" + pick.srt
+    pushView()
+    startPlayback({
+        kind: "movie", id: pick.id,
+        title: titleFor(pick),
+        meta: pick.genre,
+        posterUri: m.catalog.root + pick.dir + "/poster.jpg",
+        videoUri: m.catalog.root + pick.dir + "/" + pick.file,
+        srtUri: srtUri
+    }, 0)
+end sub
+
+' ---------- playback ----------
+
+sub startPlayback(item as object, resumeAt as integer)
+    m.detail.visible = false
+    hideAll()
+    m.view = "player"
+    m.playingItem = item
+    m.lastSavedPos = -10
+
+    c = CreateObject("roSGNode", "ContentNode")
+    c.title = item.title
+    c.url = item.videoUri
+    if Right(LCase(item.videoUri), 4) = ".mkv" then
+        c.streamformat = "mkv"
+    else
+        c.streamformat = "mp4"
+    end if
+    if item.srtUri <> "" then
+        c.AddFields({ SubtitleTracks: [{ Language: "en", Description: "English", TrackName: item.srtUri }] })
+    end if
+    m.player.content = c
+    m.player.visible = true
+    m.player.SetFocus(true)
+    if resumeAt > 0 then m.player.seek = resumeAt
+    m.player.control = "play"
+    print "SCENE: play "; item.videoUri; " resume="; resumeAt
+end sub
+
+sub onPlayerState()
+    st = m.player.state
+    print "SCENE: player state="; st
+    if st = "error" then
+        print "SCENE: player errorCode="; m.player.errorCode; " msg="; m.player.errorMsg
+        stopPlayback(false)
+        m.stateLbl.text = "This file would not play (codec not supported by the TV)."
+        m.stateLbl.visible = true
+    else if st = "finished" then
+        if m.playingItem <> invalid then
+            wsStore(m.playingItem.id, 0, 1, 1)
+            wsPrune(400)
+        end if
+        stopPlayback(true)
+    end if
+end sub
+
+sub onPlayerPosition()
+    if m.playingItem = invalid then return
+    curPos = Int(m.player.position)
+    if curPos - m.lastSavedPos >= 10 then
+        dur = Int(m.player.duration)
+        if dur > 0 then wsStore(m.playingItem.id, curPos, dur, 0)
+        m.lastSavedPos = curPos
+    end if
+end sub
+
+sub stopPlayback(finished as boolean)
+    if m.playingItem <> invalid and not finished then
+        curPos = Int(m.player.position)
+        dur = Int(m.player.duration)
+        if dur > 0 and curPos > 0 then wsStore(m.playingItem.id, curPos, dur, 0)
+    end if
+    m.player.control = "stop"
+    m.player.visible = false
+    m.playingItem = invalid
+    popView()
+end sub
+
+' ---------- view stack ----------
+
+sub hideAll()
+    m.rows.visible = false
+    m.detail.visible = false
+    m.stateLbl.visible = false
+end sub
+
+sub pushView()
+    memo = { view: m.view, showId: "" }
+    if m.currentShow <> invalid then memo.showId = m.currentShow.id
+    if m.view = "home" or m.view = "series" then
+        rf = m.rows.rowItemFocused
+        memo.rowFocus = [rf[0], rf[1]]
+        row = m.rows.content.GetChild(rf[0])
+        if row <> invalid then memo.rowTitle = row.title
+    end if
+    m.stack.Push(memo)
+end sub
+
+sub restoreRowFocus(memo as object)
+    if not memo.DoesExist("rowFocus") then return
+    target = memo.rowFocus
+    if memo.DoesExist("rowTitle") then
+        for i = 0 to m.rows.content.GetChildCount() - 1
+            if m.rows.content.GetChild(i).title = memo.rowTitle then
+                target = [i, memo.rowFocus[1]]
+                exit for
+            end if
+        end for
+    end if
+    m.rows.jumpToRowItem = target
+end sub
+
+sub popView()
+    if m.stack.Count() = 0 then
+        showHome(false)
+        return
+    end if
+    memo = m.stack.Pop()
+    if memo.view = "series" then
+        sh = findShow(memo.showId)
+        if sh <> invalid then
+            showSeries(sh, false)
+            restoreRowFocus(memo)
+            return
+        end if
+    end if
+    showHome(false)
+    restoreRowFocus(memo)
+end sub
+
+' ---------- lookups ----------
+
+function findMovie(id as string) as dynamic
+    for each mv in m.catalog.movies
+        if mv.id = id then return mv
+    end for
+    return invalid
+end function
+
+function findShow(id as string) as dynamic
+    for each sh in m.catalog.shows
+        if sh.id = id then return sh
+    end for
+    return invalid
+end function
+
+' ---------- remote ----------
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if key = "back" then
+        if m.view = "player" then
+            stopPlayback(false)
+            return true
+        else if m.view = "detail" then
+            closeDetail()
+            return true
+        else if m.view = "series" then
+            popView()
+            return true
+        else if m.view = "home" then
+            return false ' let Roku exit the channel
+        end if
+    end if
+    return false
+end function

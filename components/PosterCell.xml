@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="PosterCell" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="onContent"/>
+        <field id="focusPercent" type="float" onChange="onFocus"/>
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/PosterCell.brs"/>
+    <children>
+        <Rectangle id="card" width="196" height="264" color="0x1f2335FF">
+            <Poster id="art" width="196" height="264" loadDisplayMode="scaleToZoom" loadWidth="196" loadHeight="264"/>
+            <Rectangle id="labelBand" width="196" height="264" color="0x00000000"/>
+        </Rectangle>
+        <Label id="caption" translation="[0,268]" width="196" height="26" horizAlign="center" color="0x9aa5ceFF"/>
+        <Rectangle id="progress" translation="[0,258]" width="0" height="6" color="0x7aa2f7FF"/>
+    </children>
+</component>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="CatalogTask" extends="Task">
+    <interface>
+        <field id="catalog" type="assocarray" alwaysNotify="true"/>
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/CatalogTask.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/Utils.brs"/>
+</component>
