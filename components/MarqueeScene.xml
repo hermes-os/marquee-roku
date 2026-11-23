@@ -30,7 +30,7 @@
                 <Label id="showTitle" translation="[60,92]" width="1160" color="0xf5f0ebFF"/>
                 <Label id="showFacts" translation="[60,146]" width="1160" color="0xd4af5cFF"/>
                 <Label id="showOverview" translation="[60,180]" width="1000" height="80" wrap="true" maxLines="3" color="0x9b8fb0FF"/>
-                <LabelList id="showActions" translation="[60,268]" itemSize="[520,48]" numRows="1" color="0xf5f0ebFF" focusedColor="0x0d0b1aFF" focusBitmapBlendColor="0xd4af5cFF"/>
+                <LabelList id="showActions" translation="[60,268]" itemSize="[520,48]" numRows="1" vertFocusAnimationStyle="floatingFocus" color="0xf5f0ebFF" focusedColor="0x0d0b1aFF" focusBitmapBlendColor="0xd4af5cFF"/>
             </Group>
 
             <!-- Browse: one RowList for Home, Movies, TV Shows, Search and the show page -->
@@ -67,6 +67,7 @@
                     translation="[310,404]"
                     itemSize="[420,44]"
                     numRows="3"
+                    vertFocusAnimationStyle="floatingFocus"
                     color="0xf5f0ebFF"
                     focusedColor="0x0d0b1aFF"
                     focusBitmapBlendColor="0x7b5ea7FF"/>

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Down from the last button on a details page (Resume, Play, Mark watched)
+  reaches More Like This, and Down from a show page's buttons reaches its
+  rows. Before, the button list wrapped back to its first button, so More
+  Like This could not be reached.
 - Moving down the rows keeps the focused row on screen: the rows now scroll
   with the focus. Before, the focus went off the bottom of the screen for
   about a row and a half before the rows moved.
