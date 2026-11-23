@@ -15,6 +15,8 @@ sub init()
     m.clockLbl = m.top.findNode("clockLbl")
     m.backdrop = m.top.findNode("backdrop")
     m.searchStatus = m.top.findNode("searchStatus")
+    m.netLbl = m.top.findNode("netLbl")
+    m.status = { state: "searching", name: "" }
 
     m.uptime = CreateObject("roTimespan")
     m.cat = invalid
@@ -52,6 +54,7 @@ sub init()
 
     m.scanner = CreateObject("roSGNode", "CatalogTask")
     m.scanner.observeField("catalog", "onCatalog")
+    m.scanner.observeField("status", "onStatus")
     m.scanner.control = "run"
 end sub
 
@@ -67,6 +70,7 @@ end function
 sub applyFonts()
     setFont(m.crumb, "font:MediumSystemFont", 24)
     setFont(m.clockLbl, "font:MediumSystemFont", 24)
+    setFont(m.netLbl, "font:MediumSystemFont", 22)
     setFont(m.stateLbl, "font:MediumSystemFont", 30)
     setFont(m.searchStatus, "font:MediumSystemFont", 24)
     setFont(m.hintLbl, "font:MediumSystemFont", 22)
@@ -120,21 +124,48 @@ end function
 
 sub onCatalog()
     cat = m.scanner.catalog
-    if cat = invalid then return
+    if cat = invalid or cat.movies = invalid or cat.shows = invalid then return
     m.cat = cat
-    print "SCENE: catalog movies="; cat.movies.Count(); " shows="; cat.shows.Count(); " fromCache="; cat.fromCache
-    if cat.movies.Count() = 0 and cat.shows.Count() = 0 then
-        if cat.root = "" then
-            m.stateLbl.text = "Tape Machine drive not found"
-            m.hintLbl.text = "Check the USB drive, then relaunch Marquee. The catalog is kept; nothing is lost."
-        else
-            m.stateLbl.text = "Scanning library..."
-        end if
-        m.stateLbl.visible = true
-        return
-    end if
+    print "SCENE: catalog arrived movies="; cat.movies.Count(); " shows="; cat.shows.Count(); " fromCache="; cat.fromCache
+    openProfiles()
     m.libTask.catalog = cat
     m.metaTask.catalog = cat
+    updateNetState()
+end sub
+
+sub onStatus()
+    st = m.scanner.status
+    if st = invalid or st.state = invalid then return
+    m.status = st
+    updateNetState()
+end sub
+
+' An unreachable library never empties the screen: with a catalog it is a
+' note in the header and everything cached stays browsable; with none yet it
+' is the whole message.
+sub updateNetState()
+    offline = m.status.state = "offline"
+    if m.cat = invalid then
+        if offline then
+            m.stateLbl.text = "Can't reach the iMac's library"
+            m.hintLbl.text = "Marquee keeps trying. Check that the iMac is on and its media server is running."
+        else
+            m.stateLbl.text = "Looking for the iMac's library..."
+            m.hintLbl.text = ""
+        end if
+        if m.view = "boot" then m.stateLbl.visible = true
+        m.netLbl.text = ""
+        return
+    end if
+    if m.lib = invalid and m.view = "boot" then
+        m.stateLbl.text = "Opening the library..."
+        m.hintLbl.text = ""
+    end if
+    if offline then
+        m.netLbl.text = "Can't reach the iMac's library"
+    else
+        m.netLbl.text = ""
+    end if
 end sub
 
 sub onMetaVersion()
@@ -254,7 +285,7 @@ sub restoreView(memo as object)
         end if
     else if memo.view = "detail" then
         if memo.detailId <> invalid and mayOpen(memo.detailId) then
-            openTitle(memo.detailId, false)
+            openTitle(memo.detailId)
             return
         end if
     else if memo.view = "search" then

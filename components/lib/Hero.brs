@@ -83,9 +83,27 @@ function heroFirstAvailable(vis as object, list as object, usedKeys as object, u
     return invalid
 end function
 
+' Home's hero, kept with the derived rows (rowsHome runs first and leaves
+' them in `state`): built again only when they were, or when the first
+' Continue Watching card changes, so a return to Home costs nothing.
+function heroHome(state as object, vis as object, lib as object, ws as object, clock as object) as object
+    cw = rowsContinueWatching(vis, lib, ws, clock.now)
+    first = ""
+    if cw.Count() > 0 then first = cw[0].k + ":" + cw[0].id
+    sig = state.derivedSig + "|" + first
+    if state.hero <> invalid and state.heroSig = sig then return state.hero
+    taste = invalid
+    if state.derived <> invalid then taste = state.derived.taste
+    state.hero = heroBuild(vis, lib, ws, clock, taste, cw)
+    state.heroSig = sig
+    state.heroBuilds = state.heroBuilds + 1
+    return state.hero
+end function
+
 ' Spotlights: [{ cat, key, k ("m" movie / "s" show), id (the title), play
-' (the id Return plays), title, year, poster, backdrop }].
-function heroBuild(vis as object, lib as object, ws as object, clock as object, taste as dynamic) as object
+' (the id Return plays), title, year, poster, backdrop }]. `cw` is Continue
+' Watching when the caller has it already.
+function heroBuild(vis as object, lib as object, ws as object, clock as object, taste as dynamic, cw = invalid as dynamic) as object
     out = []
     pool = []
     for each mv in vis.movies
@@ -116,7 +134,7 @@ function heroBuild(vis as object, lib as object, ws as object, clock as object, 
     usedKeys = {}
     used = []
 
-    cw = rowsContinueWatching(vis, lib, ws, clock.now)
+    if cw = invalid then cw = rowsContinueWatching(vis, lib, ws, clock.now)
     if cw.Count() > 0 then
         card = cw[0]
         key = card.id

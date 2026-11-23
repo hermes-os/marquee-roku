@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- The library streams from the iMac's media server (DLNA/minidlna) over the
+  home network instead of the TV's USB drive. The channel finds the server by
+  itself (SSDP), keeps to the largest library and remembers it across address
+  changes, pages through folders of any size, and builds the catalog from the
+  library's own folders, posters, fanart, episode thumbnails and subtitles.
+- An unreachable server keeps the cached catalog and watch progress on
+  screen, says "Can't reach the iMac's library", and retries by itself.
+- Watch progress from the USB build carries over to the new path-free ids
+  and becomes the first adult profile's (Main). All profiles' watch state
+  together is held to 11,000 bytes of the TV's registry; when it is full,
+  resume points idle for a year go first, then whatever was played longest
+  ago.
+- Recently Added and the hero's Recently Added spotlight use the file dates
+  the media server reports.
+- A video the TV cannot fetch from the server says "Can't reach the iMac's
+  library right now" and starts a new search for it; a file the TV cannot
+  decode still says so.
+- `tools/link-subtitles.sh` names `.en.srt` sidecars the way minidlna serves
+  them. `tools/gate.sh` compiles and lints every BrightScript file and runs
+  the rule tests, the catalog tests against real minidlna servers, and the
+  packaged channel end to end.
 - Profiles. Marquee opens on "Who's watching?" with a tile for each profile
   (Main and Kids to start); OK chooses, the options key (*) on a tile deletes
   that profile and its history, and the last tile adds one (a name, then
@@ -9,7 +30,8 @@
   resume points, watched marks and rows. The Kids / Exit Kids tile is gone:
   the profile tile in the top row, which shows who is watching, opens the
   picker. The history kept before this version becomes Main's, and on a TV
-  left in Kids mode the picker starts on the Kids profile.
+  left in Kids mode the picker starts on the Kids profile. The picker shows
+  once the library is here.
 - A Kids profile sees only what Kids may see, everywhere: Home's rows and
   hero, Movies, TV Shows, search, Play Something, Continue Watching, the next
   episode, and any title opened another way. A title's TMDB US rating decides
@@ -17,6 +39,7 @@
   genre); NR and Unrated titles stay out unless their genres say family; a
   title with no rating or a foreign one is judged by its genres (the Family
   folder lets it in). Titles in the Educational folder never show for Kids.
+- Back from a title opened from search results returns to the results.
 - Home is the desktop's Home: under the top row, a hero carousel of up to five
   spotlights (Continue Watching, Featured, Holiday Pick, Recently Added, From
   the Vault, Smart Picks) that moves on every 15 seconds while the remote is

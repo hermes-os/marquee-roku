@@ -108,7 +108,7 @@ end function
 
 ' Opens a movie's or an episode's details. Refused for a title the active
 ' profile may not see, whatever path asked.
-sub openTitle(id as string, fresh as boolean)
+sub openTitle(id as string)
     if not mayOpen(id) then return
     item = m.lib.byId[id]
     if item = invalid then return
@@ -224,7 +224,6 @@ sub onSimilarResponse(res as object)
             ' More Like This joins the show page as its last row.
             row = res.content.GetChild(0)
             if row <> invalid and m.rows.content <> invalid and rowIndexOf("more-like-this") < 0 then
-                focus = currentRowFocus()
                 m.rows.content.AppendChild(row)
                 m.rowIds.Push("more-like-this")
                 sizes = m.rows.rowItemSize
@@ -251,7 +250,7 @@ sub onSimilarSelected()
     cell = row.GetChild(sel[1])
     if cell = invalid or cell.payload = invalid then return
     pushView()
-    openTitle(cell.payload.id, true)
+    openTitle(cell.payload.id)
 end sub
 
 function detailKey(key as string) as boolean
@@ -275,6 +274,7 @@ sub showShowPage(sh as object, focusEpisode as dynamic, focus as dynamic)
     if sh = invalid or not mayOpen(sh.id) then return
     m.view = "show"
     m.currentShow = sh
+    print "SCENE: show page "; sh.title
     m.crumb.text = crumbFor("shows")
     hideAll()
     m.backdrop.uri = sh.backdrop
@@ -334,7 +334,7 @@ sub showShowPage(sh as object, focusEpisode as dynamic, focus as dynamic)
     applyRows(content, ids)
     m.rows.translation = [60, 330]
     if focus <> invalid then
-        restoreRowFocus(focus, "show")
+        restoreRowFocus(focus)
     else if target <> invalid then
         m.rows.jumpToRowItem = target
     end if
@@ -350,7 +350,7 @@ sub onShowPageSelect(p as object)
     if p.k = "ep" then
         if mayOpen(p.id) then
             pushView()
-            openTitle(p.id, true)
+            openTitle(p.id)
         end if
     else if p.k = "s" then
         sh = m.lib.byId[p.id]

@@ -87,12 +87,12 @@ sub answer(req as object)
     if req.kind = "home" then
         state = m.derivedByProfile[req.profileId]
         if state = invalid then
-            state = { derived: invalid, derivedSig: "", derivedBuilds: 0 }
+            state = rowsNewState()
             m.derivedByProfile[req.profileId] = state
         end if
         c = makeClock(req.now)
         rows = rowsHome(state, vis, m.lib, ws, c)
-        hero = heroBuild(vis, m.lib, ws, c, state.derived.taste)
+        hero = heroHome(state, vis, m.lib, ws, c)
         res.content = contentRows(rows, hero, m.lib, ws)
     else if req.kind = "movies" then
         rows = rowsMovies(vis)
@@ -127,7 +127,7 @@ sub answer(req as object)
         state = m.derivedByProfile[req.profileId]
         taste = invalid
         if state <> invalid and state.derived <> invalid then taste = state.derived.taste
-        if taste = invalid then taste = tasteBuild(vis, m.lib, ws)
+        if taste = invalid then taste = tasteBuild(vis, ws)
         res.ids = psCandidates(vis, ws, req.salt, taste)
     end if
     print "LIBRARY: "; req.kind; " ms="; clock.TotalMilliseconds()

@@ -2,6 +2,7 @@ function suite_rows() as object
     return [
         ["Home rows on a generated library of 650 movies", tRowsHomeBig],
         ["a position saved while playing rebuilds no derived row", tRowsNoRebuildOnProgress],
+        ["the hero is kept with the derived rows", tRowsHeroCached],
         ["a title idle 365 days leaves Continue Watching and keeps its state", tRowsIdle],
         ["Continue Watching: one card per started show", tRowsContinueShows],
         ["seasonal rows by month", tRowsSeasonal],
@@ -66,6 +67,40 @@ sub tRowsHomeBig(t as object)
     tEq(t, cw.cards[1].id, lib.movies[200].id, "then the movie")
 end sub
 
+sub tRowsHeroCached(t as object)
+    lib = tBigLib()
+    vis = libVisible(lib, 3)
+    state = fxState()
+    ws = {}
+    ws[lib.movies[3].id] = { p: 0, d: 6000, w: 1, t: 1790000000 }
+    clock = fxClock(2026, 3, 1)
+    rowsHome(state, vis, lib, ws, clock)
+    first = heroHome(state, vis, lib, ws, clock)
+    tEq(t, state.heroBuilds, 1, "built once")
+    timer = CreateObject("roTimespan")
+    rowsHome(state, vis, lib, ws, clock)
+    again = heroHome(state, vis, lib, ws, clock)
+    print "    Home again (rows and hero) over 650 movies: "; timer.TotalMilliseconds(); " ms"
+    tEq(t, state.heroBuilds, 1, "a return to Home keeps the hero")
+    tEq(t, again[0].id, first[0].id, "the same spotlights")
+    id = lib.movies[40].id
+    wsRecord(ws, id, 600, 6010, 1790000000)
+    rowsHome(state, vis, lib, ws, clock)
+    hero = heroHome(state, vis, lib, ws, clock)
+    tEq(t, state.heroBuilds, 2, "a film started rebuilds it")
+    tEq(t, hero[0].cat, "Continue Watching", "and leads with it")
+    tEq(t, hero[0].id, id, "the film started")
+    for i = 1 to 5
+        wsRecord(ws, id, 600 + i * 10, 6010, 1790000000 + i * 10)
+        rowsHome(state, vis, lib, ws, clock)
+        heroHome(state, vis, lib, ws, clock)
+    end for
+    tEq(t, state.heroBuilds, 2, "positions saved while it plays rebuild nothing")
+    rowsHome(state, vis, lib, ws, fxClock(2026, 3, 2))
+    heroHome(state, vis, lib, ws, fxClock(2026, 3, 2))
+    tEq(t, state.heroBuilds, 3, "a new day rebuilds it")
+end sub
+
 sub tRowsNoRebuildOnProgress(t as object)
     lib = tBigLib()
     vis = libVisible(lib, 3)
@@ -117,7 +152,7 @@ sub tRowsIdle(t as object)
     ws = {}
     ws[sh.eps[0]] = { p: 0, d: 1500, w: 1, t: clock.now - 400 * 86400 }
     tEq(t, rowsContinueWatching(vis, lib, ws, clock.now).Count(), 0, "an idle show leaves too")
-    tEq(t, rowsRecentlyWatched(vis, lib, ws).Count(), 1, "Recently Watched has no idle window")
+    tEq(t, rowsRecentlyWatched(vis, ws).Count(), 1, "Recently Watched has no idle window")
 end sub
 
 sub tRowsContinueShows(t as object)
@@ -166,10 +201,10 @@ function tSmallLib(n as integer, va as double, vc as integer, rt as integer) as 
     meta = {}
     for i = 1 to n
         title = "Quiet Film " + i.toStr()
-        cat.movies.Push({ id: "q" + i.toStr(), dir: "MOVIES/Drama/" + title, file: "f.mp4", srt: "", title: title, year: 2001, genre: "Drama", fanart: false, mt: i })
+        cat.movies.Push(fxMovie("q" + i.toStr(), title, 2001, "Drama", false, i))
         meta[metaKey("m", title, 2001)] = { g: ["Drama"], va: va, vc: vc, rt: rt, c: [], kw: [] }
     end for
-    cat.movies.Push({ id: "seen", dir: "MOVIES/Drama/Seen", file: "f.mp4", srt: "", title: "Seen", year: 2001, genre: "Drama", fanart: false, mt: 0 })
+    cat.movies.Push(fxMovie("seen", "Seen", 2001, "Drama", false, 0))
     return libBuild(cat, meta)
 end function
 
@@ -197,16 +232,16 @@ end sub
 function tFamilyLib(similar as integer) as object
     cat = { root: "r/", sig: "f" + similar.toStr(), movies: [], shows: [] }
     meta = {}
-    cat.movies.Push({ id: "seed", dir: "MOVIES/Action/Rocket Saga (1990)", file: "f.mp4", srt: "", title: "Rocket Saga", year: 1990, genre: "Action", fanart: false, mt: 10 })
+    cat.movies.Push(fxMovie("seed", "Rocket Saga", 1990, "Action", false, 10))
     meta[metaKey("m", "Rocket Saga", 1990)] = { g: ["Action"], dr: "Zed", c: ["Lead One"], kw: [], va: 7 }
     for i = 1 to similar
         title = "Rocket Saga " + (i + 1).toStr()
-        cat.movies.Push({ id: "fam" + i.toStr(), dir: "MOVIES/Action/" + title, file: "f.mp4", srt: "", title: title, year: 1990 + i, genre: "Action", fanart: false, mt: 1 })
+        cat.movies.Push(fxMovie("fam" + i.toStr(), title, 1990 + i, "Action", false, 1))
         meta[metaKey("m", title, 1990 + i)] = { g: ["Action"], dr: "Zed", c: ["Lead One"], kw: [], va: 6 }
     end for
     for i = 1 to 20
         title = "Unrelated Tale " + i.toStr()
-        cat.movies.Push({ id: "u" + i.toStr(), dir: "MOVIES/Western/" + title, file: "f.mp4", srt: "", title: title, year: 1950, genre: "Western", fanart: false, mt: 1 })
+        cat.movies.Push(fxMovie("u" + i.toStr(), title, 1950, "Western", false, 1))
     end for
     return libBuild(cat, meta)
 end function
@@ -215,11 +250,11 @@ sub tRowsBecauseYouWatched(t as object)
     ws = { seed: { p: 0, d: 7000, w: 1, t: 5 } }
     lib = tFamilyLib(3)
     vis = libVisible(lib, 3)
-    rows = rowsTaste(vis, ws, tasteBuild(vis, lib, ws))
+    rows = rowsTaste(vis, ws, tasteBuild(vis, ws))
     tFalse(t, tContains(tRowIds(rows), "because-you-watched-seed"), "three like it is not a row")
     lib = tFamilyLib(4)
     vis = libVisible(lib, 3)
-    rows = rowsTaste(vis, ws, tasteBuild(vis, lib, ws))
+    rows = rowsTaste(vis, ws, tasteBuild(vis, ws))
     row = tFindRow(rows, "because-you-watched-seed")
     tTrue(t, row <> invalid, "four make a row")
     if row <> invalid then
@@ -233,7 +268,7 @@ sub tRowsBecauseYouWatched(t as object)
         ws[big.movies[i * 50 + 49].id] = { p: 0, d: 7000, w: 1, t: 5 }
     end for
     n = 0
-    for each r in rowsTaste(vis, ws, tasteBuild(vis, big, ws))
+    for each r in rowsTaste(vis, ws, tasteBuild(vis, ws))
         if Left(r.id, 20) = "because-you-watched-" then
             n = n + 1
             tTrue(t, r.ids.Count() <= 12, "at most twelve")
@@ -247,13 +282,13 @@ end sub
 
 sub tRowsHolidayDecades(t as object)
     cat = { root: "r/", sig: "h", movies: [], shows: [] }
-    cat.movies.Push({ id: "x1", dir: "MOVIES/Comedy/A Christmas Story", file: "f.mp4", srt: "", title: "A Christmas Story", year: 1983, genre: "Comedy", fanart: false, mt: 1 })
-    cat.movies.Push({ id: "x2", dir: "MOVIES/Comedy/Heat", file: "f.mp4", srt: "", title: "Heat", year: 1995, genre: "Comedy", fanart: false, mt: 1 })
+    cat.movies.Push(fxMovie("x1", "A Christmas Story", 1983, "Comedy", false, 1))
+    cat.movies.Push(fxMovie("x2", "Heat", 1995, "Comedy", false, 1))
     lib = libBuild(cat, {})
     vr = rowsLibraryRows(libVisible(lib, 3))
     tEq(t, vr.holiday.Count(), 0, "one holiday film is not a row")
     tEq(t, vr.decades.Count(), 0, "one film per decade is not a row")
-    cat.movies.Push({ id: "x3", dir: "MOVIES/Comedy/Elf", file: "f.mp4", srt: "", title: "Elf", year: 1989, genre: "Comedy", fanart: false, mt: 1 })
+    cat.movies.Push(fxMovie("x3", "Elf", 1989, "Comedy", false, 1))
     cat.sig = "h2"
     lib = libBuild(cat, {})
     vr = rowsLibraryRows(libVisible(lib, 3))

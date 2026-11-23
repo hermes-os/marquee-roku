@@ -1,5 +1,5 @@
 ' A tiny test harness for the rule libraries, run by the brs interpreter
-' (tools/check.sh). Each suite file defines `function suite_<name>() as object`
+' (tests/test_rules.py). Each suite file defines `function suite_<name>() as object`
 ' returning [["test name", functionRef], ...]; main.brs lists the suites.
 
 function tNew() as object

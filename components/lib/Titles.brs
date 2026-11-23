@@ -39,7 +39,11 @@ function libBuild(cat as object, meta as dynamic) as object
         norm = libNorm(nt, genres, facts)
         backdrop = cuMovieFanart(cat, mv)
         if backdrop = "" and facts <> invalid then backdrop = tmdbImage("w1280", facts.bp)
+        ' Local art wins; TMDB's poster fills a folder without one, then the
+        ' folder's fanart.
         poster = cuMoviePoster(cat, mv)
+        if poster = "" and facts <> invalid then poster = tmdbImage("w342", facts.pp)
+        if poster = "" then poster = cuMovieFanart(cat, mv)
         item = {
             id: mv.id, k: "m", title: mv.title, year: mv.year, folder: mv.genre,
             meta: facts, genres: genres, mat: plMaturity(cert, genres, mv.genre),
@@ -48,7 +52,7 @@ function libBuild(cat as object, meta as dynamic) as object
             mt: cuFileDate(mv), poster: poster, backdrop: backdrop,
             hasBackdrop: backdrop <> "", hasPoster: poster <> "",
             video: cuMovieVideo(cat, mv), sub: cuMovieSubtitle(cat, mv),
-            ext: libExt(mv.file)
+            fmt: cuFormat(mv), file: libFileName(mv.title, mv.year)
         }
         lib.movies.Push(item)
         lib.byId[item.id] = item
@@ -64,11 +68,18 @@ function libBuild(cat as object, meta as dynamic) as object
         norm = libNorm(nt, genres, facts)
         backdrop = cuShowFanart(cat, sh)
         if backdrop = "" and facts <> invalid then backdrop = tmdbImage("w1280", facts.bp)
+        poster = cuShowPoster(cat, sh)
+        if poster = "" and facts <> invalid then poster = tmdbImage("w342", facts.pp)
+        if poster = "" then poster = backdrop
+        ' Wide episode cards: the episode's own .jpg, then the show's fanart,
+        ' then its poster.
+        epFallback = backdrop
+        if epFallback = "" then epFallback = poster
         show = {
             id: sh.id, k: "s", title: sh.title, year: sh.year, meta: facts, genres: genres,
             mat: plMaturity(cert, genres, invalid), fam: fam, bk: browseKeyOf(nt, sh.title, sh.year, fam), n: norm,
             hol: holidayScoreOf(nt, norm.hay),
-            poster: cuShowPoster(cat, sh), backdrop: backdrop, hasBackdrop: backdrop <> "",
+            poster: poster, backdrop: backdrop, hasBackdrop: backdrop <> "",
             eps: [], seasons: [], mt: 0
         }
         episodes = []
@@ -76,9 +87,10 @@ function libBuild(cat as object, meta as dynamic) as object
             for each ep in season.eps
                 e = {
                     id: ep.id, k: "e", showId: sh.id, s: ep.s, e: ep.e, title: ep.title,
-                    video: cuEpisodeVideo(cat, sh, ep), sub: cuEpisodeSubtitle(cat, sh, ep),
-                    thumb: cuEpisodeThumb(cat, sh, ep), mt: cuFileDate(ep), ext: libExt(ep.file)
+                    video: cuEpisodeVideo(cat, ep), sub: cuEpisodeSubtitle(cat, ep),
+                    thumb: cuEpisodeThumb(cat, ep), mt: cuFileDate(ep), fmt: cuFormat(ep)
                 }
+                if e.thumb = "" then e.thumb = epFallback
                 e.sk = txPad(ep.s, 4) + txPad(ep.e, 5)
                 episodes.Push(e)
                 if e.mt > show.mt then show.mt = e.mt
@@ -123,12 +135,11 @@ function libNorm(normalizedTitle as string, genres as object, facts as dynamic) 
     return n
 end function
 
-function libExt(file as dynamic) as string
-    if file = invalid then return ""
-    for i = Len(file) to 1 step -1
-        if Mid(file, i, 1) = "." then return UCase(Mid(file, i + 1))
-    end for
-    return ""
+' The name the library gives a movie's file ("Title (Year)"); search matches
+' it after the title, as the desktop matches the file name.
+function libFileName(title as string, year as integer) as string
+    if year > 0 then return title + " (" + year.toStr() + ")"
+    return title
 end function
 
 ' The titles a profile of `maturity` may see. Episodes follow their show.

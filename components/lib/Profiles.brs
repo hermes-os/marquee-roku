@@ -5,17 +5,26 @@
 '
 ' Sections: "mq-profiles" holds "list" (JSON [{ id, name, mat }]) and
 ' "active"; "mq-watch" holds one compact watch string per profile id.
-' The older single-viewer state (section "marquee" with one key per title,
-' and "marqueeflags" kidsmode) moves into the first adult profile and the
-' Kids switch once, and the old keys are removed.
+' The older single-viewer state (Legacy.brs: section "marquee" with one key
+' per title, and "marqueeflags" kidsmode) moves into the first adult profile
+' and the Kids switch once, and the old keys are removed. CatalogTask has
+' re-keyed it to the catalog's ids before then.
 
 function PROFILE_MAX() as dynamic
     return 5
 end function
-' Characters every profile's watch strings may use together; the registry
-' holds about 16 KB for the whole channel.
-function WATCH_TOTAL_BUDGET() as dynamic
-    return 12000
+' Bytes every profile's watch entries may use together in the registry, keys
+' and values as the registry counts them; it holds about 16 KB for the whole
+' channel. The watch strings are ASCII (hex ids, base 36), one byte a
+' character.
+function wsBudget() as integer
+    return 11000
+end function
+
+' What one profile's entry costs the registry: its key and its value.
+function profEntryBytes(id as string, value as dynamic) as integer
+    if value = invalid then return 0
+    return Len(id) + Len(value)
 end function
 
 function profDefaults() as object
@@ -59,23 +68,6 @@ function profFirstKids(list as object) as dynamic
     return invalid
 end function
 
-' Reads the old per-title records ("pos|dur|watched|touched").
-function profLegacyWatch(legacy as object) as object
-    ws = {}
-    for each key in legacy.keys()
-        raw = legacy.read(key)
-        if raw <> invalid then
-            parts = raw.Split("|")
-            if parts.Count() >= 4 then
-                v = { p: Val(parts[0]), d: Val(parts[1]), w: Val(parts[2]), t: Val(parts[3]) }
-                if v.w = 1 then v.p = 0
-                ws[key] = v
-            end if
-        end if
-    end for
-    return ws
-end function
-
 ' Opens the profiles, making the defaults and moving the old single-viewer
 ' state across the first time. Returns { list, active } (active "" when the
 ' picker has not been answered yet on this TV).
@@ -86,7 +78,7 @@ function profOpen(profStore as object, watchStore as object, legacy as object, l
     active = ""
     ' Read the old state, then free its registry space before the new form
     ' is written: both at once could pass the registry's limit.
-    oldWs = profLegacyWatch(legacy)
+    oldWs = legacyWatch(legacy)
     kids = legacyFlags.read("kidsmode")
     for each key in legacy.keys()
         legacy.remove(key)
@@ -98,7 +90,7 @@ function profOpen(profStore as object, watchStore as object, legacy as object, l
     end if
     if oldWs.Count() > 0 then
         adult = profFirstAdult(list)
-        watchStore.write(adult.id, wsEncodeWithin(oldWs, lib, WATCH_TOTAL_BUDGET()))
+        watchStore.write(adult.id, wsEncodeWithin(oldWs, lib, wsBudget() - Len(adult.id)))
         watchStore.flush()
         active = adult.id
     end if
@@ -160,29 +152,30 @@ end function
 function profSaveWatch(watchStore as object, state as object, id as string, ws as object, lib as dynamic, flush as boolean) as string
     sizes = {}
     others = 0
-    for each p in state.list
+    ' An index loop: a caller may be walking state.list itself, and nested
+    ' for-each loops over one array share its iterator on the device.
+    for i = 0 to state.list.Count() - 1
+        p = state.list[i]
         if p.id <> id then
-            raw = watchStore.read(p.id)
-            sizes[p.id] = 0
-            if raw <> invalid then sizes[p.id] = Len(raw)
+            sizes[p.id] = profEntryBytes(p.id, watchStore.read(p.id))
             others = others + sizes[p.id]
         end if
     end for
-    budget = WATCH_TOTAL_BUDGET() - others
-    share = WATCH_TOTAL_BUDGET() \ state.list.Count()
-    if budget < share then budget = share
-    text = wsEncodeWithin(ws, lib, budget)
+    share = wsBudget() \ state.list.Count()
+    room = wsBudget() - others
+    if room < share then room = share
+    text = wsEncodeWithin(ws, lib, room - Len(id))
     watchStore.write(id, text)
-    total = others + Len(text)
-    while total > WATCH_TOTAL_BUDGET()
+    total = others + profEntryBytes(id, text)
+    while total > wsBudget()
         largest = ""
         for each pid in sizes
             if sizes[pid] > share and (largest = "" or sizes[pid] > sizes[largest]) then largest = pid
         end for
         if largest = "" then exit while
-        shrunk = wsEncodeWithin(wsDecode(watchStore.read(largest), lib), lib, share)
+        shrunk = wsEncodeWithin(wsDecode(watchStore.read(largest), lib), lib, share - Len(largest))
         watchStore.write(largest, shrunk)
-        total = total - sizes[largest] + Len(shrunk)
+        total = total - sizes[largest] + profEntryBytes(largest, shrunk)
         sizes[largest] = 0
     end while
     if flush then watchStore.flush()

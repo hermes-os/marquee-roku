@@ -214,13 +214,13 @@ end function
 sub tSearchKinds(t as object)
     cat = { root: "r/", sig: "q", movies: [], shows: [] }
     add = sub(cat as object, id as string, title as string, year as integer)
-        cat.movies.Push({ id: id, dir: "MOVIES/Action/" + title, file: title + ".mp4", srt: "", title: title, year: year, genre: "Action", fanart: false, mt: 1 })
+        cat.movies.Push(fxMovie(id, title, year, "Action", false, 1))
     end sub
     add(cat, "a", "Alien", 1979)
     add(cat, "b", "Aliens", 1986)
     add(cat, "c", "Alien Nation", 1988)
     add(cat, "d", "Romulus Alien", 2024)
-    cat.shows.Push({ id: "s", dir: "TV/Alien Worlds", title: "Alien Worlds", year: 2020, fanart: false, seasons: [{ n: 1, eps: [{ id: "e", file: "Season 1/x.mp4", s: 1, e: 1, title: "The Alien Shore", srt: "", ord: 1, th: 0 }] }] })
+    cat.shows.Push(fxShow("s", "Alien Worlds", 2020, false, [{ n: 1, eps: [fxEpisode("e", 1, 1, "The Alien Shore", 0)] }]))
     lib = libBuild(cat, {})
     res = searchLibrary(libVisible(lib, 3), lib, "alien")
     tEq(t, res.movies.Join(","), "a,c,b,d", "the exact title, the alien family, the aliens family, then a word")
@@ -230,8 +230,8 @@ end sub
 
 sub tSearchOneChar(t as object)
     cat = { root: "r/", sig: "q", movies: [], shows: [] }
-    cat.movies.Push({ id: "a", dir: "d", file: "Zebra.mp4", srt: "", title: "Zebra", year: 1, genre: "Action", fanart: false, mt: 1 })
-    cat.movies.Push({ id: "b", dir: "d", file: "Raze.mp4", srt: "", title: "Raze", year: 1, genre: "Action", fanart: false, mt: 1 })
+    cat.movies.Push(fxMovie("a", "Zebra", 1, "Action", false, 1))
+    cat.movies.Push(fxMovie("b", "Raze", 1, "Action", false, 1))
     lib = libBuild(cat, {})
     res = searchLibrary(libVisible(lib, 3), lib, "z")
     tEq(t, res.movies.Join(","), "a", "z finds Zebra, not Raze")
@@ -239,7 +239,7 @@ end sub
 
 sub tSearchFuzzy(t as object)
     cat = { root: "r/", sig: "q", movies: [], shows: [] }
-    cat.movies.Push({ id: "a", dir: "d", file: "Gladiator.mp4", srt: "", title: "Gladiator", year: 2000, genre: "Action", fanart: false, mt: 1 })
+    cat.movies.Push(fxMovie("a", "Gladiator", 2000, "Action", false, 1))
     lib = libBuild(cat, {})
     res = searchLibrary(libVisible(lib, 3), lib, "gladiater")
     tEq(t, res.movies.Join(","), "a", "one letter off")
@@ -249,6 +249,7 @@ function suite_profiles() as object
     return [
         ["defaults and the move of the old single-viewer state", tProfilesMigrate],
         ["Kids mode carries over as the Kids profile", tProfilesKidsMode],
+        ["USB-era state: re-keyed, then moved into the first adult profile", tProfilesAfterRekey],
         ["each profile keeps its own progress", tProfilesSeparate],
         ["add and delete", tProfilesAddDelete]
     ]
@@ -272,6 +273,41 @@ sub tProfilesMigrate(t as object)
     st2 = profOpen(ps, ws, legacy, flags, invalid)
     tEq(t, st2.list.Count(), 2, "a second launch reads the same profiles")
     tEq(t, profLoadWatch(ws, "b", invalid).Count(), 0, "Kids starts with no history")
+end sub
+
+sub tProfilesAfterRekey(t as object)
+    ps = tFakeStore()
+    ws = tFakeStore()
+    legacy = tFakeStore()
+    flags = tFakeStore()
+    ' The registry a TV running the USB build leaves: path ids, Kids mode on.
+    legacy.data["0ld0m0v1"] = "1500|6000|0|1790000000"
+    legacy.data["0ld0ep01"] = "0|1400|1|1790000100"
+    legacy.data["0ld0ep02"] = "300|1400|0|1790000200"
+    legacy.data["n0tmatch"] = "700|5000|0|1790000300"
+    flags.data.kidsmode = "1"
+    ' CatalogTask re-keys before it publishes; the scene opens the profiles
+    ' when the catalog arrives.
+    moved = legacyRekey(legacy, { "0ld0m0v1": "newmovie", "0ld0ep01": "newep001", "0ld0ep02": "newep002" })
+    tEq(t, moved, 3, "three records re-keyed")
+    st = profOpen(ps, ws, legacy, flags, invalid)
+    tEq(t, profFind(st.list, st.active).mat, 0, "Kids mode carries over: the Kids profile is active")
+    back = profLoadWatch(ws, profFirstAdult(st.list).id, invalid)
+    tEq(t, profFirstAdult(st.list).id, "a", "the first adult profile")
+    tEq(t, back["newmovie"].p, 1500, "the movie's resume point under its new id")
+    tEq(t, back["newep001"].w, 1, "the watched episode under its new id")
+    tEq(t, back["newep002"].p, 300, "the episode in progress under its new id")
+    tEq(t, back["n0tmatch"].p, 700, "a title the server no longer has keeps its record")
+    tFalse(t, back.DoesExist("0ld0m0v1"), "no old id left")
+    tEq(t, profLoadWatch(ws, "b", invalid).Count(), 0, "Kids starts with no history")
+    tEq(t, legacy.data.Count(), 0, "the old section is empty")
+    ' A newer record under the new id wins over an older one under the old id.
+    legacy2 = tFakeStore()
+    legacy2.data["old"] = "100|6000|0|5"
+    legacy2.data["new"] = "200|6000|0|9"
+    legacyRekey(legacy2, { "old": "new" })
+    tEq(t, legacy2.data["new"], "200|6000|0|9", "the newer record kept")
+    tFalse(t, legacy2.data.DoesExist("old"), "the old key removed")
 end sub
 
 sub tProfilesKidsMode(t as object)

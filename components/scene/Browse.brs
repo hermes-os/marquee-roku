@@ -81,7 +81,8 @@ sub onRowsResponse(res as object)
         m.crumb.text = res.total.toStr() + " results for " + Chr(34) + res.query + Chr(34)
         if res.total = 0 then m.crumb.text = "Nothing matched " + Chr(34) + res.query + Chr(34)
     end if
-    restoreRowFocus(focus, res.kind)
+    restoreRowFocus(focus)
+    print "SCENE: rows "; res.kind; " "; m.rowIds.Join(",")
     m.heroTimer.control = "stop"
     if res.kind = "home" and m.rowIds.Count() > 1 and m.rowIds[1] = "hero" then m.heroTimer.control = "start"
 end sub
@@ -158,7 +159,7 @@ end function
 ' Puts the remote back on the row it rested on (by id) and its card, or on
 ' the screen's first target when that row is gone: the hero on Home, else
 ' the first row of titles.
-sub restoreRowFocus(focus as dynamic, kind as string)
+sub restoreRowFocus(focus as dynamic)
     target = invalid
     if focus <> invalid then
         idx = rowIndexOf(focus.rowId)
@@ -216,7 +217,7 @@ sub onRowItemSelected()
     end if
     if p.k = "m" then
         pushView()
-        openTitle(p.id, true)
+        openTitle(p.id)
     else if p.k = "s" then
         sh = m.lib.byId[p.id]
         if sh <> invalid and mayOpen(sh.id) then

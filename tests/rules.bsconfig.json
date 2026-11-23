@@ -1,0 +1,19 @@
+{
+  "rootDir": "..",
+  "files": [
+    "manifest",
+    {
+      "src": "tests/brs/rules/*.brs",
+      "dest": "source"
+    },
+    {
+      "src": "components/lib/*.brs",
+      "dest": "source/lib"
+    }
+  ],
+  "createPackage": false,
+  "plugins": [
+    "@rokucommunity/bslint"
+  ],
+  "lintConfig": "bslint.json"
+}

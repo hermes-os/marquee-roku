@@ -18,26 +18,6 @@ function parseTitleYear(name as string) as object
     return { title: name, year: 0 }
 end function
 
-function fmtTime(secs as integer) as string
-    if secs < 0 then secs = 0
-    h = secs \ 3600
-    mn = (secs mod 3600) \ 60
-    s = secs mod 60
-    ms = mn.toStr()
-    if mn < 10 and h > 0 then ms = "0" + ms
-    ss = s.toStr()
-    if s < 10 then ss = "0" + ss
-    if h > 0 then return h.toStr() + ":" + ms + ":" + ss
-    return ms + ":" + ss
-end function
-
-function videoExt(nameLower as string) as string
-    e = Right(nameLower, 4)
-    if e = ".mp4" or e = ".m4v" or e = ".mov" then return "mp4"
-    if e = ".mkv" then return "mkv"
-    return ""
-end function
-
 function isJunkName(name as string) as boolean
     return Left(name, 1) = "." or Left(name, 2) = "._"
 end function

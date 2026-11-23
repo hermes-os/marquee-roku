@@ -88,7 +88,7 @@ sub tPolicyKidsPaths(t as object)
         end for
     end for
     tEq(t, leaks, 0, "no adult card in any Home row")
-    for each h in heroBuild(kids, lib, ws, clock, tasteBuild(kids, lib, ws))
+    for each h in heroBuild(kids, lib, ws, clock, tasteBuild(kids, ws))
         tFalse(t, adultIds.DoesExist(h.id) or adultIds.DoesExist(h.play), "hero spotlight " + h.title)
     end for
     for each id in psCandidates(kids, ws, "press", invalid)
@@ -126,12 +126,12 @@ end function
 
 function tShowLib(withCopy as boolean) as object
     eps1 = [
-        { id: "e1", file: "Season 1/x S01E01.mp4", s: 1, e: 1, title: "One", srt: "", ord: 1001, th: 0 },
-        { id: "e2", file: "Season 1/x S01E02.mp4", s: 1, e: 2, title: "Two", srt: "", ord: 1002, th: 0 }
+        fxEpisode("e1", 1, 1, "One", 0),
+        fxEpisode("e2", 1, 2, "Two", 0)
     ]
-    if withCopy then eps1.Push({ id: "e2b", file: "Season 1/x S01E02 copy.mp4", s: 1, e: 2, title: "Two", srt: "", ord: 1002, th: 0 })
-    eps2 = [{ id: "e3", file: "Season 2/x S02E01.mp4", s: 2, e: 1, title: "Three", srt: "", ord: 2001, th: 0 }]
-    cat = { root: "r/", sig: "x", movies: [], shows: [{ id: "sh", dir: "TV/X", title: "X", year: 2000, fanart: false, seasons: [{ n: 1, eps: eps1 }, { n: 2, eps: eps2 }] }] }
+    if withCopy then eps1.Push(fxEpisode("e2b", 1, 2, "Two", 0))
+    eps2 = [fxEpisode("e3", 2, 1, "Three", 0)]
+    cat = { root: "r/", sig: "x", movies: [], shows: [fxShow("sh", "X", 2000, false, [{ n: 1, eps: eps1 }, { n: 2, eps: eps2 }])] }
     return libBuild(cat, {})
 end function
 
@@ -170,9 +170,34 @@ sub tLibArt(t as object)
     cat = fxCatalog(4, 0, 0)
     meta = fxMeta(cat)
     lib = libBuild(cat, meta)
+    root = fxRoot()
     m3 = lib.byId["m00003"]
-    tEq(t, m3.backdrop, "ext1:/Tape/" + cat.movies[2].dir + "/fanart.jpg", "local fanart wins")
+    tEq(t, m3.backdrop, root + cat.movies[2].fanart, "local fanart wins")
     m1 = lib.byId["m00001"]
     tEq(t, m1.backdrop, "https://image.tmdb.org/t/p/w1280/b1.jpg", "online backdrop without local fanart")
-    tEq(t, m1.poster, "ext1:/Tape/" + cat.movies[0].dir + "/poster.jpg", "local poster always")
+    tEq(t, m1.poster, root + cat.movies[0].poster, "local poster wins")
+    tEq(t, m1.video, root + "/MediaItems/m00001.mp4", "the video from the server")
+    tEq(t, m1.fmt, "mp4", "its format")
+    tEq(t, m1.sub, "", "no subtitles when the server offers none")
+    ' A folder without a poster: TMDB's, else the folder's fanart.
+    cat.movies[0].poster = ""
+    cat.movies[0].srt = "/Captions/m00001.srt"
+    cat.movies[2].poster = ""
+    cat.movies[3].poster = ""
+    cat.movies[3].fanart = "http://elsewhere:9000/f.jpg"
+    meta.Delete(metaKey("m", cat.movies[2].title, cat.movies[2].year))
+    lib = libBuild(cat, meta)
+    tEq(t, lib.byId["m00001"].poster, "https://image.tmdb.org/t/p/w342/p1.jpg", "TMDB's poster fills a folder without one")
+    tEq(t, lib.byId["m00001"].sub, root + "/Captions/m00001.srt", "subtitles from the server")
+    tEq(t, lib.byId["m00003"].poster, root + cat.movies[2].fanart, "no poster anywhere: the fanart")
+    tEq(t, lib.byId["m00004"].backdrop, "http://elsewhere:9000/f.jpg", "an absolute URL stays")
+    ' Episode cards: the episode's own .jpg, then the show's fanart, then its poster.
+    eps = [fxEpisode("e1", 1, 1, "One", 0), fxEpisode("e2", 1, 2, "Two", 0)]
+    eps[0].thumb = "/AlbumArt/e1.jpg"
+    shows = [fxShow("sa", "Art Show", 2001, true, [{ n: 1, eps: eps }]), fxShow("sb", "Plain Show", 2002, false, [{ n: 1, eps: [fxEpisode("e3", 1, 1, "Three", 0)] }])]
+    lib = libBuild({ root: root, sig: "art", movies: [], shows: shows }, {})
+    tEq(t, lib.byId["e1"].thumb, root + "/AlbumArt/e1.jpg", "the episode's own picture")
+    tEq(t, lib.byId["e2"].thumb, root + "/AlbumArt/sa-fanart.jpg", "then the show's fanart")
+    tEq(t, lib.byId["e3"].thumb, root + "/AlbumArt/sb-poster.jpg", "then its poster")
+    tEq(t, lib.byId["e1"].fmt, "mkv", "an episode's format")
 end sub

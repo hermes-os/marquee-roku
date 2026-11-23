@@ -1,73 +1,62 @@
-' Where a catalog entry's files are. The one seam between the catalog the
-' scanner publishes and everything that draws or plays it: every URL the
-' channel uses for a title is made here.
+' Where a catalog entry's files are. The one seam between the catalog
+' CatalogTask publishes (components/Library.brs, catalog v5) and everything
+' that draws or plays it: every URL the channel uses for a title is made here.
+'
+' The catalog's URL fields are paths on the media server's origin (cat.root);
+' "" means the library has no such file. A field that is already absolute
+' stays as it is.
 
-function cuJoin(cat as object, rel as string) as string
+function cuJoin(cat as object, rel as dynamic) as string
+    if rel = invalid or rel = "" then return ""
+    if LCase(Left(rel, 7)) = "http://" or LCase(Left(rel, 8)) = "https://" then return rel
     return cat.root + rel
 end function
 
 function cuMoviePoster(cat as object, mv as object) as string
-    return cuJoin(cat, mv.dir + "/poster.jpg")
+    return cuJoin(cat, mv.poster)
 end function
 
 function cuMovieFanart(cat as object, mv as object) as string
-    if mv.fanart = true then return cuJoin(cat, mv.dir + "/fanart.jpg")
-    return ""
+    return cuJoin(cat, mv.fanart)
 end function
 
 function cuMovieVideo(cat as object, mv as object) as string
-    return cuJoin(cat, mv.dir + "/" + mv.file)
+    return cuJoin(cat, mv.video)
 end function
 
 function cuMovieSubtitle(cat as object, mv as object) as string
-    if mv.srt = invalid or mv.srt = "" then return ""
-    return cuJoin(cat, mv.dir + "/" + mv.srt)
+    return cuJoin(cat, mv.srt)
 end function
 
 function cuShowPoster(cat as object, sh as object) as string
-    return cuJoin(cat, sh.dir + "/poster.jpg")
+    return cuJoin(cat, sh.poster)
 end function
 
 function cuShowFanart(cat as object, sh as object) as string
-    if sh.fanart = true then return cuJoin(cat, sh.dir + "/fanart.jpg")
-    return ""
+    return cuJoin(cat, sh.fanart)
 end function
 
-function cuEpisodeVideo(cat as object, sh as object, ep as object) as string
-    return cuJoin(cat, sh.dir + "/" + ep.file)
+function cuEpisodeVideo(cat as object, ep as object) as string
+    return cuJoin(cat, ep.video)
 end function
 
-function cuEpisodeSubtitle(cat as object, sh as object, ep as object) as string
-    if ep.srt = invalid or ep.srt = "" then return ""
-    return cuJoin(cat, sh.dir + "/" + cuDirOf(ep.file) + ep.srt)
+function cuEpisodeSubtitle(cat as object, ep as object) as string
+    return cuJoin(cat, ep.srt)
 end function
 
-' Wide episode card art: the episode's own .jpg beside the file, then the
-' show's fanart, then its poster.
-function cuEpisodeThumb(cat as object, sh as object, ep as object) as string
-    if ep.th = 1 then
-        f = ep.file
-        dot = 0
-        for i = Len(f) to 1 step -1
-            if Mid(f, i, 1) = "." then
-                dot = i
-                exit for
-            end if
-        end for
-        if dot > 1 then return cuJoin(cat, sh.dir + "/" + Left(f, dot - 1) + ".jpg")
-    end if
-    if sh.fanart = true then return cuJoin(cat, sh.dir + "/fanart.jpg")
-    return cuJoin(cat, sh.dir + "/poster.jpg")
+' The episode's own <name>.jpg at full size, "" when it has none; the card
+' then falls back to the show's fanart, then its poster (libBuild).
+function cuEpisodeThumb(cat as object, ep as object) as string
+    return cuJoin(cat, ep.thumb)
 end function
 
-function cuDirOf(path as string) as string
-    for i = Len(path) to 1 step -1
-        if Mid(path, i, 1) = "/" then return Left(path, i)
-    end for
-    return ""
+' How the player streams the file: "mkv" or "mp4".
+function cuFormat(entry as object) as string
+    if entry.fmt = "mkv" then return "mkv"
+    return "mp4"
 end function
 
-' The file date the scanner recorded (seconds), 0 when unknown.
+' The file date the server reported (seconds), 0 when unknown.
 function cuFileDate(entry as object) as integer
     if entry.mt <> invalid then return entry.mt
     return 0

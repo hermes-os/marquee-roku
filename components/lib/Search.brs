@@ -95,13 +95,6 @@ function srScore(q as string, qTokens as object, text as string, tokens as objec
     return 0
 end function
 
-function srFileName(url as string) as string
-    for i = Len(url) to 1 step -1
-        if Mid(url, i, 1) = "/" then return Mid(url, i + 1)
-    end for
-    return url
-end function
-
 ' Scores one title (and, when given, its file name).
 function srMatch(q as string, qTokens as object, title as string, fam as string, fileName as string, titleOnly as boolean, fuzzy as boolean) as object
     nt = normText(title)
@@ -120,7 +113,7 @@ end function
 function srPass(vis as object, lib as object, q as string, qTokens as object, titleOnly as boolean, fuzzy as boolean) as object
     movies = []
     for each mv in vis.movies
-        hit = srMatch(q, qTokens, mv.title, mv.fam, srFileName(mv.video), titleOnly, fuzzy)
+        hit = srMatch(q, qTokens, mv.title, mv.fam, mv.file, titleOnly, fuzzy)
         if hit <> invalid then movies.Push({ id: mv.id, k: txDesc(hit.score) + hit.type.toStr() + mv.bk })
     end for
     shows = []
@@ -128,7 +121,6 @@ function srPass(vis as object, lib as object, q as string, qTokens as object, ti
     for each sh in vis.shows
         hit = srMatch(q, qTokens, sh.title, sh.fam, "", titleOnly, fuzzy)
         if hit <> invalid then shows.Push({ id: sh.id, k: txDesc(hit.score) + hit.type.toStr() + sh.bk })
-        n = 0
         for each epId in sh.eps
             ep = lib.byId[epId]
             if Left(ep.title, 8) <> "Episode " then

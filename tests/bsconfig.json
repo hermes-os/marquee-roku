@@ -1,0 +1,35 @@
+{
+  "rootDir": "..",
+  "files": [
+    "manifest",
+    {
+      "src": "tests/brs/driver.brs",
+      "dest": "source/driver.brs"
+    },
+    {
+      "src": "components/Utils.brs",
+      "dest": "source/Utils.brs"
+    },
+    {
+      "src": "components/Dlna.brs",
+      "dest": "source/Dlna.brs"
+    },
+    {
+      "src": "components/Library.brs",
+      "dest": "source/Library.brs"
+    },
+    {
+      "src": "components/CatalogTask.brs",
+      "dest": "source/CatalogTask.brs"
+    },
+    {
+      "src": "components/lib/*.brs",
+      "dest": "source/lib"
+    }
+  ],
+  "createPackage": false,
+  "plugins": [
+    "@rokucommunity/bslint"
+  ],
+  "lintConfig": "bslint.json"
+}

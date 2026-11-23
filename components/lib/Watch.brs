@@ -87,7 +87,7 @@ function wsEncodeRecord(id as string, v as object) as string
     end if
     s = id + ":" + posText
     if v.d > 0 or v.t > 0 then s = s + "." + b36(v.d)
-    if v.t > 0 then s = s + "." + b36(Int(v.t / 60))
+    if v.t > 0 then s = s + "." + b36(v.t \ 60)
     return s
 end function
 
@@ -222,8 +222,9 @@ end function
 
 ' Shrinks `ws` until its encoded form fits `budget` characters, in the order
 ' that loses least: first the times and lengths of movies watched long ago
-' (they leave Recently Watched), then the oldest resume points, then the
-' oldest watched marks. Returns the encoded string.
+' (they leave Recently Watched), then resume points idle for a year (they have
+' left Continue Watching), then whatever was played longest ago. Returns the
+' encoded string.
 function wsEncodeWithin(ws as object, lib as dynamic, budget as integer) as string
     text = wsEncode(ws, lib)
     size = Len(text)
@@ -231,10 +232,13 @@ function wsEncodeWithin(ws as object, lib as dynamic, budget as integer) as stri
     ' Oldest first. Episodes are left to the bitmaps, which already hold them
     ' at a few bits each; only titles with whole records are trimmed.
     entries = []
+    newest = 0
     for each id in ws
         it = invalid
         if lib <> invalid then it = lib.byId[id]
-        if it = invalid or it.k <> "e" or ws[id].w <> 1 then entries.Push({ id: id, k: txPad(ws[id].t, 11) + id })
+        t = ws[id].t
+        if t > newest then newest = t
+        if it = invalid or it.k <> "e" or ws[id].w <> 1 then entries.Push({ id: id, t: t, k: txPad(t, 11) + id })
     end for
     entries.SortBy("k")
     ' 1. Watched titles lose their time and length, oldest first.
@@ -250,16 +254,16 @@ function wsEncodeWithin(ws as object, lib as dynamic, budget as integer) as stri
             size = size - (before - Len(wsEncodeRecord(e.id, v)))
         end if
     end for
-    ' 2. The oldest resume points go.
+    ' 2. Resume points a year older than the newest play go, oldest first.
     for each e in entries
         if size <= budget then exit for
         v = ws[e.id]
-        if v <> invalid and v.w <> 1 then
+        if v <> invalid and v.w <> 1 and e.t <= newest - 365 * 86400 then
             size = size - Len(wsEncodeRecord(e.id, v)) - 1
             ws.Delete(e.id)
         end if
     end for
-    ' 3. The oldest watched marks go.
+    ' 3. Then whatever was played longest ago.
     for each e in entries
         if size <= budget then exit for
         v = ws[e.id]

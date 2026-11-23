@@ -90,7 +90,7 @@ end sub
 
 '' browse::TasteModel::build: invalid while the profile has finished nothing.
 ' Every finished title adds, an episode as much as a film.
-function tasteBuild(vis as object, lib as object, ws as object) as dynamic
+function tasteBuild(vis as object, ws as object) as dynamic
     t = { done: {}, genres: {}, directors: {}, cast: {}, keywords: {} }
     finished = []
     for each mv in vis.movies
@@ -184,7 +184,7 @@ function tasteRanked(t as object, items as object, limit as integer) as object
 end function
 
 ' The finished movies, newest file first, browse order on a tie.
-function tasteSeeds(t as object, movies as object, ws as object, limit as integer) as object
+function tasteSeeds(movies as object, ws as object, limit as integer) as object
     seeds = []
     for each mv in movies
         if wsWatched(ws, mv.id) then seeds.Push({ mv: mv, k: txPad(2147483647 - mv.mt, 10) + mv.bk })
@@ -279,7 +279,7 @@ function rowsContinueWatching(vis as object, lib as object, ws as object, now as
 end function
 
 ' Watched movies, and per show its most recently watched episode.
-function rowsRecentlyWatched(vis as object, lib as object, ws as object) as object
+function rowsRecentlyWatched(vis as object, ws as object) as object
     dated = []
     for each mv in vis.movies
         if wsWatched(ws, mv.id) and wsLast(ws, mv.id) > 0 then dated.Push({ when: wsLast(ws, mv.id), title: mv.title, card: rowsCard("m", mv.id) })
@@ -449,7 +449,7 @@ function rowsTaste(vis as object, ws as object, t as dynamic) as object
     rows = []
     if t = invalid then return rows
     movies = vis.movies
-    seeds = tasteSeeds(t, movies, ws, ROWS_SEEDS())
+    seeds = tasteSeeds(movies, ws, ROWS_SEEDS())
     if seeds.Count() > 0 then
         sim = rowsSim(vis)
         ' Only watched titles are skipped, so this many always fills the row.
@@ -516,13 +516,19 @@ function rowsWatchSignature(ws as object) as string
     return stableHash(parts.Join(",")).toStr() + "/" + parts.Count().toStr()
 end function
 
+' What Home keeps between requests for one profile: the derived rows and the
+' hero (heroHome), with their signatures and how often each was built.
+function rowsNewState() as object
+    return { derived: invalid, derivedSig: "", derivedBuilds: 0, hero: invalid, heroSig: "", heroBuilds: 0 }
+end function
+
 ' The rows that depend on the library, the watched set and the day, built
 ' again only when one of those changes (the desktop's DerivedRowsCache).
-function rowsDerived(state as object, vis as object, lib as object, ws as object, clock as object) as object
+function rowsDerived(state as object, vis as object, ws as object, clock as object) as object
     day = clock.year.toStr() + "-" + clock.month.toStr() + "-" + clock.day.toStr()
     sig = vis.sig + "|" + rowsWatchSignature(ws) + "|" + day
     if state.derived <> invalid and state.derivedSig = sig then return state.derived
-    t = tasteBuild(vis, lib, ws)
+    t = tasteBuild(vis, ws)
     ps = []
     for each id in psCandidates(vis, ws, "home", t)
         if ps.Count() = ROWS_PS_LIMIT() then exit for
@@ -552,10 +558,10 @@ end function
 ' calls ({ derived, derivedSig, derivedBuilds }).
 function rowsHome(state as object, vis as object, lib as object, ws as object, clock as object) as object
     libRows = rowsLibraryRows(vis)
-    derived = rowsDerived(state, vis, lib, ws, clock)
+    derived = rowsDerived(state, vis, ws, clock)
     rows = []
     rowsAppend(rows, rowsMake("continue-watching", "Continue Watching", rowsContinueWatching(vis, lib, ws, clock.now), ROWS_HOME_CARDS()))
-    rowsAppend(rows, rowsMake("recently-watched", "Recently Watched", rowsRecentlyWatched(vis, lib, ws), ROWS_HOME_CARDS()))
+    rowsAppend(rows, rowsMake("recently-watched", "Recently Watched", rowsRecentlyWatched(vis, ws), ROWS_HOME_CARDS()))
     rowsAppend(rows, rowsMake("play-something", "Play Something", rowsIdsToCards(derived.ps, "m"), ROWS_HOME_CARDS()))
     for each r in derived.tasteRows
         rowsAppend(rows, rowsMake(r.id, r.title, rowsIdsToCards(r.ids, "m"), ROWS_HOME_CARDS()))

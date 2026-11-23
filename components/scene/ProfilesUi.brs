@@ -9,8 +9,8 @@
 sub initProfiles()
     m.profStore = regStore("mq-profiles")
     m.watchStore = regStore("mq-watch")
-    m.profiles = profOpen(m.profStore, m.watchStore, regStore("marquee"), regStore("marqueeflags"), invalid)
-    m.profile = profFind(m.profiles.list, m.profiles.active)
+    m.profiles = invalid
+    m.profile = invalid
     m.ws = {}
     m.picker = m.top.findNode("picker")
     m.pickerRow = m.top.findNode("pickerRow")
@@ -18,6 +18,15 @@ sub initProfiles()
     m.pickerRow.observeField("rowItemSelected", "onPickerSelected")
     m.pickerFromSwitch = false
     m.profileDialog = invalid
+end sub
+
+' Opens the profiles once the first catalog is here. CatalogTask has re-keyed
+' the USB build's watch state to the catalog's ids by then (Legacy.brs), so
+' the move into the first adult profile carries it under the ids it plays by.
+sub openProfiles()
+    if m.profiles <> invalid then return
+    m.profiles = profOpen(m.profStore, m.watchStore, regStore("marquee"), regStore("marqueeflags"), invalid)
+    m.profile = profFind(m.profiles.list, m.profiles.active)
 end sub
 
 sub applyProfileFonts()
@@ -39,6 +48,7 @@ sub showPicker(fromSwitch as boolean)
     if fromSwitch and m.view <> "picker" then pushView()
     m.pickerFromSwitch = fromSwitch
     m.view = "picker"
+    print "SCENE: profile picker"
     hideAll()
     m.crumb.text = ""
     m.backdrop.uri = ""

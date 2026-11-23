@@ -103,11 +103,7 @@ sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
 
     c = CreateObject("roSGNode", "ContentNode")
     c.url = item.video
-    if LCase(item.ext) = "mkv" then
-        c.streamformat = "mkv"
-    else
-        c.streamformat = "mp4"
-    end if
+    c.streamformat = item.fmt
     if item.k = "e" then
         sh = m.lib.byId[item.showId]
         c.title = sh.title
@@ -121,18 +117,20 @@ sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
         m.hudSub.text = subText
     end if
     if item.sub <> "" then c.SubtitleTracks = [{ Language: "eng", Description: "English", TrackName: item.sub }]
-    if resumeAt > 0 then c.PlayStart = resumeAt
     m.player.content = c
     m.playerLayer.visible = true
     m.hudNextBg.visible = m.playing.next <> invalid
     setNextHighlight()
     ' Every new file starts playing, whatever the last one was doing.
     m.player.control = "play"
+    ' A seek, not PlayStart: PlayStart would stop the viewer rewinding past
+    ' the resume point.
+    if resumeAt > 0 then m.player.seek = resumeAt
     m.playerKeys.SetFocus(true)
     m.hudState.text = "Opening video..."
     m.hudState.visible = true
     showHud()
-    print "SCENE: play "; item.id; " resume="; resumeAt
+    print "SCENE: play "; item.video; " resume="; resumeAt
 end sub
 
 ' Records where the film got to (a stop before 120 s keeps an older point).
@@ -197,15 +195,29 @@ sub onPlayerState()
         m.hudState.text = "Loading..."
         m.hudState.visible = true
     else if st = "error" then
-        print "SCENE: player error "; m.player.errorCode; " "; m.player.errorMsg
+        code = m.player.errorCode
+        print "SCENE: player error "; code; " "; m.player.errorMsg
         m.player.control = "stop"
-        m.hudState.text = "This file would not play (codec not supported by the TV)."
+        if playerErrorIsNetwork(code, m.player.errorInfo) then
+            m.hudState.text = "Can't reach the iMac's library right now. Marquee is looking for it again."
+            m.scanner.kick = true
+        else
+            m.hudState.text = "This file would not play (codec not supported by the TV)."
+        end if
         m.hudState.visible = true
         showHud()
     else if st = "finished" then
         onEnded()
     end if
 end sub
+
+' A Video error is the server's, not the file's, when errorCode is -1
+' (network) or -2 (timeout) or errorInfo says http (SceneGraph's 0 means no
+' error).
+function playerErrorIsNetwork(code as dynamic, info as dynamic) as boolean
+    if code = -1 or code = -2 then return true
+    return info <> invalid and info.category = "http"
+end function
 
 sub onEnded()
     item = m.playing.item
@@ -319,6 +331,8 @@ sub applyScrubAction(a as dynamic)
     else if a.kind = "preview" then
         drawProgress(a.target, m.player.duration)
     else if a.kind = "skip" then
+        ' a tap, not a hold: nothing left for the scrub timer to poll
+        m.scrubTimer.control = "stop"
         seekTo(m.player.position + a.by)
     else if a.kind = "seek" then
         m.scrubTimer.control = "stop"

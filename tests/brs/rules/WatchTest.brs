@@ -10,7 +10,8 @@ function suite_watch() as object
         ["no expiry: an old resume point still resumes", tWatchNoExpiry],
         ["encode and decode keep every state", tWatchRoundTrip],
         ["watched episodes fold into season bitmaps", tWatchBitmaps],
-        ["several profiles and 1,000+ episodes stay within the registry", tWatchBudget]
+        ["several profiles and 1,000+ episodes stay within the registry", tWatchBudget],
+        ["a full registry loses year-old resume points, then the longest unplayed", tWatchSqueezeOrder]
     ]
 end function
 
@@ -109,7 +110,7 @@ sub tWatchBitmaps(t as object)
     for i = 0 to 19
         tEq(t, back[show.eps[i]].w, 1, "episode " + i.toStr() + " still watched")
     end for
-    tEq(t, back[show.eps[19]].t, Int(ws[show.eps[19]].t / 60) * 60, "the newest watched keeps its time, to the minute")
+    tEq(t, back[show.eps[19]].t, (ws[show.eps[19]].t \ 60) * 60, "the newest watched keeps its time, to the minute")
     tEq(t, back[show.eps[20]].p, 400, "the episode in progress keeps its point")
     tEq(t, showUpNextIndex(lib, show, back), 20, "up next survives the fold")
 end sub
@@ -157,10 +158,11 @@ sub tWatchBudget(t as object)
     end for
     total = 0
     for each p in state.list
-        total = total + Len(store.data[p.id])
+        total = total + profEntryBytes(p.id, store.data[p.id])
     end for
     tTrue(t, episodes > 1000 * 4, "every profile watched over 1,000 episodes")
-    tTrue(t, total <= WATCH_TOTAL_BUDGET() + 600, "all profiles together: " + total.toStr() + " characters")
+    print "    4 profiles x "; episodes \ 4; " episodes + 360 movies: "; total; " of "; wsBudget(); " registry bytes"
+    tTrue(t, total <= wsBudget(), "all profiles together, keys and values: " + total.toStr() + " bytes")
     ' The last profile saved keeps its episodes watched.
     back = profLoadWatch(store, "d", lib)
     allWatched = true
@@ -179,5 +181,32 @@ sub tWatchBudget(t as object)
     end for
     profSaveWatch(store2, one, "a", ws, lib, true)
     back = profLoadWatch(store2, "a", lib)
-    tEq(t, back[lib.movies[50].id].t, Int(ws[lib.movies[50].id].t / 60) * 60, "times kept when there is room")
+    tEq(t, back[lib.movies[50].id].t, (ws[lib.movies[50].id].t \ 60) * 60, "times kept when there is room")
+end sub
+
+sub tWatchSqueezeOrder(t as object)
+    day = 86400
+    now = 1790000000
+    ws = {}
+    ws["oldwatch"] = { p: 0, d: 6000, w: 1, t: now - 400 * day }
+    ws["oldresume"] = { p: 900, d: 6000, w: 0, t: now - 366 * day }
+    ws["recentwatch"] = { p: 0, d: 6000, w: 1, t: now - 30 * day }
+    ws["newresume"] = { p: 1200, d: 6000, w: 0, t: now }
+    full = Len(wsEncode(ws, invalid))
+    ' Room for all but one record: the year-old resume point goes first,
+    ' although a watched mark is older still.
+    text = wsEncodeWithin(ws, invalid, full - 30)
+    back = wsDecode(text, invalid)
+    tFalse(t, back.DoesExist("oldresume"), "the year-old resume point goes")
+    tTrue(t, back.DoesExist("oldwatch"), "the older watched mark stays (without its time)")
+    tEq(t, back["newresume"].p, 1200, "the newest resume point stays")
+    ' Tighter: then whatever was played longest ago.
+    ws2 = {}
+    ws2["oldwatch"] = { p: 0, d: 6000, w: 1, t: now - 400 * day }
+    ws2["recentresume"] = { p: 900, d: 6000, w: 0, t: now - 20 * day }
+    ws2["recentwatch"] = { p: 0, d: 6000, w: 1, t: now - 30 * day }
+    ws2["newresume"] = { p: 1200, d: 6000, w: 0, t: now }
+    back = wsDecode(wsEncodeWithin(ws2, invalid, 60), invalid)
+    tEq(t, back.Count(), 2, "two records fit")
+    tTrue(t, back.DoesExist("newresume") and back.DoesExist("recentresume"), "the two played last: " + FormatJson(back.Keys()))
 end sub

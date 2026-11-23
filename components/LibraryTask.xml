@@ -11,7 +11,7 @@
     <script type="text/brightscript" uri="pkg:/components/lib/Text.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Policy.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/CatalogUrls.brs"/>
-    <script type="text/brightscript" uri="pkg:/components/lib/Library.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Titles.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Watch.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Similar.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Rows.brs"/>

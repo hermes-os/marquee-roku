@@ -1,7 +1,16 @@
 {
-    "rootDir": ".",
-    "files": ["manifest", "source/**/*", "components/**/*", "images/**/*"],
-    "createPackage": false,
-    "retainStagingDir": false,
-    "diagnosticFilters": []
+  "rootDir": ".",
+  "files": [
+    "manifest",
+    "source/**/*.brs",
+    "components/**/*.brs",
+    "components/**/*.xml",
+    "images/**/*"
+  ],
+  "createPackage": false,
+  "retainStagingDir": false,
+  "plugins": [
+    "@rokucommunity/bslint"
+  ],
+  "lintConfig": "bslint.json"
 }

@@ -1,0 +1,6 @@
+{
+  "rules": {
+    "inline-if-style": "then",
+    "block-if-style": "then"
+  }
+}

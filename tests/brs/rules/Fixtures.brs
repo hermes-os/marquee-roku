@@ -5,8 +5,31 @@ function fxGenres() as object
     return ["Action", "Comedy", "Drama", "Family", "Horror", "Educational", "Sci-Fi", "Thriller"]
 end function
 
+' Catalog v5 entries (components/Library.brs): URL fields are paths on the
+' server's origin, "" when the library has no such file. Every movie has a
+' poster; `fanart` says whether it has fanart too.
+function fxRoot() as string
+    return "http://10.0.0.2:8200"
+end function
+
+function fxMovie(id as string, title as string, year as integer, genre as string, fanart as boolean, mt as integer) as object
+    fan = ""
+    if fanart then fan = "/AlbumArt/" + id + "-fanart.jpg"
+    return { id: id, title: title, year: year, genre: genre, video: "/MediaItems/" + id + ".mp4", fmt: "mp4", poster: "/AlbumArt/" + id + "-poster.jpg", fanart: fan, srt: "", mt: mt }
+end function
+
+function fxShow(id as string, title as string, year as integer, fanart as boolean, seasons as object) as object
+    fan = ""
+    if fanart then fan = "/AlbumArt/" + id + "-fanart.jpg"
+    return { id: id, title: title, year: year, poster: "/AlbumArt/" + id + "-poster.jpg", fanart: fan, seasons: seasons }
+end function
+
+function fxEpisode(id as string, s as integer, e as integer, title as string, mt as integer) as object
+    return { id: id, s: s, e: e, ord: s * 1000 + e, title: title, video: "/MediaItems/" + id + ".mkv", fmt: "mkv", thumb: "", srt: "", mt: mt }
+end function
+
 function fxCatalog(nMovies as integer, nShows as integer, epsPerShow as integer) as object
-    cat = { v: 4, sig: "fx" + nMovies.toStr() + "-" + nShows.toStr(), root: "ext1:/Tape/", movies: [], shows: [] }
+    cat = { v: 5, sig: "fx" + nMovies.toStr() + "-" + nShows.toStr(), root: fxRoot(), movies: [], shows: [] }
     folders = fxGenres()
     for i = 1 to nMovies
         g = folders[i mod folders.Count()]
@@ -17,7 +40,7 @@ function fxCatalog(nMovies as integer, nShows as integer, epsPerShow as integer)
         if i mod 97 = 0 then title = "A Christmas Wish " + i.toStr()
         year = 1950 + (i mod 75)
         id = "m" + txPad(i, 5)
-        cat.movies.Push({ id: id, dir: "MOVIES/" + g + "/" + title + " (" + year.toStr() + ")", file: title + ".mp4", srt: "", title: title, year: year, genre: g, fanart: (i mod 3 = 0), mt: 1700000000 + i * 3600 })
+        cat.movies.Push(fxMovie(id, title, year, g, (i mod 3 = 0), 1700000000 + i * 3600))
     end for
     for k = 1 to nShows
         title = "Show Number " + k.toStr()
@@ -31,14 +54,14 @@ function fxCatalog(nMovies as integer, nShows as integer, epsPerShow as integer)
             eps = []
             for e = 1 to perSeason
                 if n < epsPerShow then
-                    eps.Push({ id: sid + "e" + txPad(sn, 2) + txPad(e, 3), file: "Season " + sn.toStr() + "/" + title + " - S" + txPad(sn, 2) + "E" + txPad(e, 2) + ".mp4", s: sn, e: e, title: "Chapter " + e.toStr(), srt: "", ord: sn * 1000 + e, th: 0, mt: 1690000000 + k * 86400 + n })
+                    eps.Push(fxEpisode(sid + "e" + txPad(sn, 2) + txPad(e, 3), sn, e, "Chapter " + e.toStr(), 1690000000 + k * 86400 + n))
                     n = n + 1
                 end if
             end for
             seasons.Push({ n: sn, eps: eps })
             sn = sn + 1
         end while
-        cat.shows.Push({ id: sid, dir: "TV/" + title, title: title, year: 2000 + k, fanart: true, seasons: seasons })
+        cat.shows.Push(fxShow(sid, title, 2000 + k, true, seasons))
     end for
     return cat
 end function
@@ -84,5 +107,5 @@ function fxClock(year as integer, month as integer, day as integer) as object
 end function
 
 function fxState() as object
-    return { derived: invalid, derivedSig: "", derivedBuilds: 0 }
+    return rowsNewState()
 end function

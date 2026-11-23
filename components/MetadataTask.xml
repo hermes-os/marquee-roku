@@ -6,7 +6,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MetadataTask.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Text.brs"/>
-    <script type="text/brightscript" uri="pkg:/components/lib/Library.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Titles.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/CatalogUrls.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Policy.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Tmdb.brs"/>

@@ -99,8 +99,7 @@ sub runOnce(key as string, cache as object)
     print "METADATA: run over "; targets.Count(); " titles"
     client = tmdbClient(realTransport(), key)
     saved = 0
-    unsaved = 0
-    unannounced = 0
+    fetched = 0
     for each target in targets
         result = tmdbFetch(client, target.kind, target.title, target.year)
         if tmdbEndsRun(result.status) then
@@ -110,18 +109,11 @@ sub runOnce(key as string, cache as object)
         end if
         tmdbStore(cache, target.key, result, now)
         if result.status = "ok" then saved = saved + 1
-        unsaved = unsaved + 1
-        unannounced = unannounced + 1
+        fetched = fetched + 1
         ' Kept every 25 titles; the library is rebuilt every 100, since each
         ' rebuild costs the TV a pass over the whole catalog.
-        if unsaved >= 25 then
-            saveCache(cache)
-            unsaved = 0
-        end if
-        if unannounced >= 100 then
-            unannounced = 0
-            m.top.version = m.top.version + 1
-        end if
+        if fetched mod 25 = 0 then saveCache(cache)
+        if fetched mod 100 = 0 then m.top.version = m.top.version + 1
     end for
     saveCache(cache)
     m.top.version = m.top.version + 1
