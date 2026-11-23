@@ -2,7 +2,8 @@
 """Dev-loop tool for the Marquee Roku channel.
 
 Commands:
-  push [--no-launch]      zip the channel, sideload it, launch it
+  push [--no-launch] [--tmdb-key-file PATH]
+                          zip the channel, sideload it, launch it
   launch                  launch the dev channel
   key K [K ...]           send ECP keypresses (Up Down Left Right Select Back Home Play Info)
   text STRING             type a string via ECP Lit_ keypresses
@@ -12,6 +13,12 @@ Commands:
   free                    exit 0 if TV is on home/screensaver/dev (safe to grab), else 1
 
 Reads the dev password from ~/.hermes/profiles/cal/state/roku-dev.pass.
+
+The TMDB key for online movie facts is read on this host at push time, from
+MARQUEE_TMDB_API_KEY or the file given with --tmdb-key-file, and written only
+into the sideload package (config/tmdb.key). It is never stored in the
+repository and never printed. Without a key the channel browses on local
+facts alone.
 """
 import argparse
 import io
@@ -53,8 +60,19 @@ def digest_curl(form: dict, url_path: str, out: str | None = None) -> bytes:
     return r.stdout
 
 
-def build_zip(dest: str) -> None:
+def tmdb_key(key_file: str | None) -> str:
+    """The TMDB key from the environment or a file; empty when there is none."""
+    key = os.environ.get("MARQUEE_TMDB_API_KEY", "").strip()
+    if key_file:
+        with open(os.path.expanduser(key_file)) as f:
+            key = f.read().strip()
+    return key
+
+
+def build_zip(dest: str, key: str = "") -> None:
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+        if key:
+            z.writestr("config/tmdb.key", key)
         for entry in PKG_ENTRIES:
             path = os.path.join(SRC, entry)
             if os.path.isfile(path):
@@ -68,7 +86,9 @@ def build_zip(dest: str) -> None:
 
 def cmd_push(args) -> int:
     zip_path = "/tmp/marquee-roku.zip"
-    build_zip(zip_path)
+    key = tmdb_key(args.tmdb_key_file)
+    build_zip(zip_path, key)
+    print("TMDB key:", "packaged" if key else "none (online facts off)")
     out = digest_curl({"mysubmit": "Install", "archive": f"@{zip_path}"}, "/plugin_install")
     text = out.decode(errors="replace")
     ok = "Install Success" in text or "Identical to previous version" in text
@@ -153,7 +173,7 @@ def cmd_free(args) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("push"); p.add_argument("--no-launch", action="store_true"); p.set_defaults(fn=cmd_push)
+    p = sub.add_parser("push"); p.add_argument("--no-launch", action="store_true"); p.add_argument("--tmdb-key-file"); p.set_defaults(fn=cmd_push)
     p = sub.add_parser("launch"); p.set_defaults(fn=cmd_launch)
     p = sub.add_parser("key"); p.add_argument("keys", nargs="+"); p.add_argument("--delay", type=float, default=0.6); p.set_defaults(fn=cmd_key)
     p = sub.add_parser("text"); p.add_argument("string"); p.set_defaults(fn=cmd_text)

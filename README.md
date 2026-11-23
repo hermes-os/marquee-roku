@@ -11,30 +11,68 @@ direction.
 
 ## What it does
 
+The channel follows the Marquee desktop app (Linux v3, `marquee` repo, `main`
+branch): its rules are ported one for one and its CHANGELOG explains each.
+
 - Scans the drive into a catalog (614 movies / 24 series at first build),
   cached in `cachefs:` — cold boot renders from cache instantly, a background
   rescan publishes only when the library signature changes.
-- Home: Continue Watching (movies + episodes, most recent first), Shows row,
-  genre rows from the MOVIES folder structure. Poster art loads from the
-  drive's `poster.jpg` files; series views use `fanart.jpg` backdrops.
-- Play Something: movie-only random pick, preferring unwatched.
-- Shows drill down: series -> season rows -> episode detail.
-- Detail overlay: Resume from h:mm:ss / Play from beginning / Mark
-  watched-unwatched.
-- Watch state in the Roku registry (position saved every 10s of playback,
-  watched on finish, pruned to the most recent 400 items).
+- Profiles: "Who's watching?" at launch, each profile with its own watch
+  history and rows. A Kids profile sees only titles rated for kids and family
+  (the TMDB US certification decides, else the genres) on every path: rows,
+  hero, search, Play Something, Continue Watching, next episode, direct
+  lookups.
+- Home: the hero carousel, Continue Watching, Recently Watched, Play
+  Something, Because You Watched, Hidden Gems, Short Tonight, the seasonal
+  rows, Recently Added, Holiday Movies, decades and All Movies. Movies and TV
+  Shows have genre rows. Search covers movies, shows and episodes.
+- The pinned utility row (Search, Play Something, Home, Movies, TV Shows, the
+  profile switch) is row zero on every browse screen.
+- TMDB facts (overview, cast, director, rating, certification, runtime,
+  collection, keywords) fetched in the background and cached on the TV;
+  browsing never waits for the network. Local `poster.jpg` and `fanart.jpg`
+  win over TMDB art.
+- Details page for movies and episodes, a show page with a row per season,
+  More Like This on both.
+- Player with the desktop's keys: Left 10 s back, Right 30 s on, hold to
+  scrub, rewind and fast-forward latch a scrub, `*` for audio and subtitles,
+  next-episode card and "Still watching?".
+- Watch state per profile in the registry: watched at 90% or in the last
+  5 minutes, a resume point from 120 s on titles of 5 minutes or more.
 - Sidecar `.srt` subtitles offered to the player when present.
-- Continuous play for shows: an episode finishing rolls straight into the
-  next one (season boundaries included); the last episode returns to browse.
-- Search (keyboard dialog) across movie titles, show names, and episode
-  titles, with results in rows. Respects kids mode.
-- Kids profile: a registry-persisted mode that limits the lineup to the
-  Family genre and a named allowlist of kid-safe series. Toggled by the
-  Kids / Exit Kids tiles; survives app restarts; gates search, Continue
-  Watching, Play Something, and direct lookups so stale cards can't leak
-  adult titles.
 - Missing drive shows "drive not found" and keeps the catalog; it never
   treats an unplugged source as an empty library.
+
+## Code layout
+
+- `components/lib/` holds the rules as plain BrightScript with no
+  SceneGraph in them: text and browse order, content policy, library,
+  watch state, rows, taste, similarity, hero, search, player rules, the TMDB
+  matcher, profiles. Clock, registry and network come in as arguments, so the
+  rules run under the `brs` interpreter in tests.
+- `components/LibraryTask` builds the library and every row off the render
+  thread and keeps what depends only on the library and the watched set, so a
+  progress save rebuilds nothing. `components/MetadataTask` fetches TMDB
+  facts one title at a time and caches them. `components/CatalogTask` scans
+  the drive.
+- `components/scene/` holds the screens: `Scene.brs` (shell, view stack,
+  remote), `Browse.brs`, `Details.brs`, `PlayerUi.brs`, `ProfilesUi.brs`.
+
+## Checks
+
+    npm install      # brighterscript and the brs interpreter
+    npm run check    # bsc lint of every file, then the rule tests
+
+`tools/test.sh` runs `tests/brs` under `brs` with a heap cap; the row tests
+build a generated library of 650 movies and 12 shows. Thresholds are pinned
+through an injected clock.
+
+## TMDB key
+
+The key is never in the repository. `rokudev.py push` reads it on the host
+from `MARQUEE_TMDB_API_KEY` or `--tmdb-key-file PATH` and writes it only
+into the sideload zip (`config/tmdb.key`). Without it the channel browses on
+local facts alone. Nothing logs the key or a request URL.
 
 ## Episode filename forms recognized
 
@@ -46,13 +84,14 @@ Official Marquee theme colors from the desktop build's `Theme.qml`
 (#0d0b1a background, #7b5ea7 focus purple, #d4af5c-#c9a84c gold gradient,
 #f5f0eb/#9b8fb0 text). The film-reel logo (`Marqueelogo.PNG`) is composited
 into the app icon, splash, and header wordmark by `tools/` at asset-build
-time; utility tiles (Search, Play Something, Kids) are generated in the same
-palette. Regenerate with the PIL block in the repo history if the logo
-changes.
+time; utility and profile tiles are generated in the same palette by
+`tools/gen_assets.py` (`--tiles` redraws only the tiles, with no logo
+needed).
 
 ## Dev loop
 
     python3 tools/rokudev.py push        # zip + sideload + launch
+    MARQUEE_TMDB_API_KEY=... python3 tools/rokudev.py push   # with TMDB facts
     python3 tools/rokudev.py shot o.jpg  # screenshot of running channel
     python3 tools/rokudev.py console 10  # tail the BrightScript console
     python3 tools/rokudev.py key Down Select

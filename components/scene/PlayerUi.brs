@@ -1,0 +1,598 @@
+' The player, with the desktop's rules: Left back 10 s and Right forward 30 s,
+' a hold over half a second scrubs, rewind and fast-forward latch a scrub that
+' OK or Play lands; Back closes a menu, then the next-episode card, then the
+' controls, then leaves; the options key (*) opens audio and subtitles. An
+' episode with a next one gets a Next Episode control and, from ten minutes
+' long, the next-episode card before its end; "Still watching?" asks after
+' three auto-played episodes and 90 minutes with no key press.
+
+sub initPlayer()
+    m.playerLayer = m.top.findNode("playerLayer")
+    m.player = m.top.findNode("player")
+    m.playerKeys = m.top.findNode("playerKeys")
+    m.hud = m.top.findNode("hud")
+    m.hudTitle = m.top.findNode("hudTitle")
+    m.hudSub = m.top.findNode("hudSub")
+    m.hudBar = m.top.findNode("hudBar")
+    m.hudScrub = m.top.findNode("hudScrub")
+    m.hudTime = m.top.findNode("hudTime")
+    m.hudLeft = m.top.findNode("hudLeft")
+    m.hudHint = m.top.findNode("hudHint")
+    m.hudNextBg = m.top.findNode("hudNextBg")
+    m.hudState = m.top.findNode("hudState")
+    m.nextCardNode = m.top.findNode("nextCard")
+    m.nextIn = m.top.findNode("nextIn")
+    m.nextTitle = m.top.findNode("nextTitle")
+    m.nextPlayBg = m.top.findNode("nextPlayBg")
+    m.nextHideBg = m.top.findNode("nextHideBg")
+    m.stillCard = m.top.findNode("stillCard")
+    m.stillContinueBg = m.top.findNode("stillContinueBg")
+    m.stillStopBg = m.top.findNode("stillStopBg")
+    m.trackLayer = m.top.findNode("trackLayer")
+    m.trackMenu = m.top.findNode("trackMenu")
+
+    m.player.observeField("state", "onPlayerState")
+    m.player.observeField("position", "onPlayerPosition")
+    m.trackMenu.observeField("itemSelected", "onTrackSelected")
+
+    m.hudTimer = CreateObject("roSGNode", "Timer")
+    m.hudTimer.duration = 3
+    m.hudTimer.observeField("fire", "onHudTimer")
+    m.scrubTimer = CreateObject("roSGNode", "Timer")
+    m.scrubTimer.duration = 0.1
+    m.scrubTimer.repeat = true
+    m.scrubTimer.observeField("fire", "onScrubTimer")
+
+    m.playing = invalid
+    m.card = nextCardNew()
+    m.cardFocus = 0
+    m.still = stillNew(0)
+    m.stillFocus = 0
+    m.scrub = scrubNew()
+    m.hudNextFocused = false
+    m.lastSavedPos = -10
+    m.trackEntries = []
+end sub
+
+sub applyPlayerFonts()
+    setFont(m.hudTitle, "font:MediumBoldSystemFont", 30)
+    setFont(m.hudSub, "font:MediumSystemFont", 22)
+    setFont(m.hudTime, "font:MediumSystemFont", 22)
+    setFont(m.hudLeft, "font:MediumSystemFont", 22)
+    setFont(m.hudHint, "font:SmallSystemFont", 18)
+    setFont(m.hudState, "font:MediumSystemFont", 30)
+    setFont(m.nextIn, "font:MediumSystemFont", 22)
+    setFont(m.nextTitle, "font:MediumBoldSystemFont", 24)
+    setFont(m.top.findNode("stillTitle"), "font:LargeBoldSystemFont", 44)
+    setFont(m.top.findNode("trackTitle"), "font:MediumBoldSystemFont", 24)
+    setListFonts(m.trackMenu, 22)
+end sub
+
+' ---------- starting and stopping ----------
+
+' The episode after `item` in aired order, or invalid (a movie, the last
+' episode, or a show the profile may not see).
+function nextEpisodeOf(item as object) as dynamic
+    if item.k <> "e" then return invalid
+    sh = m.lib.byId[item.showId]
+    if sh = invalid or not mayOpen(sh.id) then return invalid
+    idx = showNextIndexAfter(m.lib, sh, showIndexOf(sh, item.id))
+    if idx < 0 then return invalid
+    return m.lib.byId[sh.eps[idx]]
+end function
+
+sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
+    if item = invalid or not mayOpen(item.id) then return
+    endPlaybackSession()
+    hideAll()
+    m.view = "player"
+    m.playing = { item: item, next: nextEpisodeOf(item) }
+    m.lastSavedPos = -10
+    m.card = nextCardNew()
+    m.card.allowed = m.playing.next <> invalid
+    m.nextCardNode.visible = false
+    m.stillCard.visible = false
+    m.trackLayer.visible = false
+    m.hudNextFocused = false
+    m.scrub = scrubNew()
+    if autoPlayed then
+        stillNoteAutoPlayed(m.still)
+    else
+        stillNoteInput(m.still, nowMs())
+    end if
+
+    c = CreateObject("roSGNode", "ContentNode")
+    c.url = item.video
+    if LCase(item.ext) = "mkv" then
+        c.streamformat = "mkv"
+    else
+        c.streamformat = "mp4"
+    end if
+    if item.k = "e" then
+        sh = m.lib.byId[item.showId]
+        c.title = sh.title
+        m.hudTitle.text = sh.title
+        m.hudSub.text = episodeLabel(item) + "  ·  " + item.title
+    else
+        c.title = item.title
+        m.hudTitle.text = item.title
+        subText = ""
+        if item.year > 0 then subText = item.year.toStr()
+        m.hudSub.text = subText
+    end if
+    if item.sub <> "" then c.SubtitleTracks = [{ Language: "eng", Description: "English", TrackName: item.sub }]
+    if resumeAt > 0 then c.PlayStart = resumeAt
+    m.player.content = c
+    m.playerLayer.visible = true
+    m.hudNextBg.visible = m.playing.next <> invalid
+    setNextHighlight()
+    ' Every new file starts playing, whatever the last one was doing.
+    m.player.control = "play"
+    m.playerKeys.SetFocus(true)
+    m.hudState.text = "Opening video..."
+    m.hudState.visible = true
+    showHud()
+    print "SCENE: play "; item.id; " resume="; resumeAt
+end sub
+
+' Records where the film got to (a stop before 120 s keeps an older point).
+sub recordPosition()
+    if m.playing = invalid then return
+    playPos = Int(m.player.position)
+    dur = Int(m.player.duration)
+    if wsRecord(m.ws, m.playing.item.id, playPos, dur, nowSecs()) then saveWatch(true)
+end sub
+
+sub endPlaybackSession()
+    if m.playing <> invalid then recordPosition()
+    m.scrubTimer.control = "stop"
+    m.hudTimer.control = "stop"
+    m.player.control = "stop"
+    m.playing = invalid
+end sub
+
+' Leaves the player for the screen it was opened from.
+sub stopPlayback()
+    endPlaybackSession()
+    m.playerLayer.visible = false
+    m.hud.visible = false
+    m.hudState.visible = false
+    popView()
+end sub
+
+' The end of the last episode returns to its show page.
+sub stopToShowPage(sh as object)
+    endPlaybackSession()
+    m.playerLayer.visible = false
+    m.hud.visible = false
+    m.hudState.visible = false
+    if m.stack.Count() > 0 and m.stack[m.stack.Count() - 1].view = "show" and m.stack[m.stack.Count() - 1].showId = sh.id then
+        popView()
+    else
+        showShowPage(sh, invalid, invalid)
+    end if
+end sub
+
+sub playNext(autoPlayed as boolean)
+    if m.playing = invalid or m.playing.next = invalid then return
+    nxt = m.playing.next
+    recordPosition()
+    ' The next episode opens at its own saved position.
+    startPlayback(nxt, wsResumeAt(m.ws, nxt.id), autoPlayed)
+end sub
+
+' ---------- the film's reports ----------
+
+sub onPlayerState()
+    st = m.player.state
+    if m.playing = invalid then return
+    if st = "playing" then
+        m.hudState.visible = false
+        m.scrub.paused = false
+    else if st = "paused" then
+        m.scrub.paused = true
+        recordPosition()
+        showHud()
+    else if st = "buffering" then
+        m.hudState.text = "Loading..."
+        m.hudState.visible = true
+    else if st = "error" then
+        print "SCENE: player error "; m.player.errorCode; " "; m.player.errorMsg
+        m.player.control = "stop"
+        m.hudState.text = "This file would not play (codec not supported by the TV)."
+        m.hudState.visible = true
+        showHud()
+    else if st = "finished" then
+        onEnded()
+    end if
+end sub
+
+sub onEnded()
+    item = m.playing.item
+    dur = Int(m.player.duration)
+    wsFinished(m.ws, item.id, dur, nowSecs())
+    saveWatch(true)
+    m.nextCardNode.visible = false
+    if m.playing.next <> invalid then
+        if stillDue(m.still, nowMs()) then
+            showStill()
+        else
+            playNext(true)
+        end if
+    else if item.k = "e" then
+        stopToShowPage(m.lib.byId[item.showId])
+    else
+        m.playing = invalid
+        stopPlayback()
+    end if
+end sub
+
+sub onPlayerPosition()
+    if m.playing = invalid then return
+    playPos = m.player.position
+    dur = m.player.duration
+    m.scrub.position = playPos
+    m.scrub.duration = dur
+    if playPos > 0 then m.hudState.visible = false
+    if Int(playPos) - m.lastSavedPos >= 10 then
+        m.lastSavedPos = Int(playPos)
+        if wsRecord(m.ws, m.playing.item.id, Int(playPos), Int(dur), nowSecs()) then saveWatch(false)
+    end if
+    if nextCardUpdate(m.card, playPos, dur) then updateNextCard()
+    if m.hud.visible and not m.scrub.scrubbing then drawProgress(playPos, dur)
+end sub
+
+sub drawProgress(playPos as double, dur as double)
+    w = 0
+    if dur > 0 then w = Int(1160 * playPos / dur)
+    if w > 1160 then w = 1160
+    if w < 0 then w = 0
+    m.hudBar.width = w
+    m.hudScrub.translation = [60 + w - 2, 612]
+    m.hudTime.text = fmtTime(playPos) + " / " + fmtTime(dur)
+    left = dur - playPos
+    if left < 0 then left = 0
+    m.hudLeft.text = "-" + fmtTime(left)
+end sub
+
+' ---------- the controls ----------
+
+sub showHud()
+    m.hud.visible = true
+    drawProgress(m.player.position, m.player.duration)
+    m.hudTimer.control = "stop"
+    m.hudTimer.control = "start"
+end sub
+
+sub onHudTimer()
+    ' The controls stay while paused, while a menu is open, while a scrub runs
+    ' and while the Next Episode control holds the remote.
+    if m.player.state = "paused" or m.trackLayer.visible or m.scrub.scrubbing or m.hudNextFocused then
+        m.hudTimer.control = "start"
+        return
+    end if
+    m.hud.visible = false
+end sub
+
+sub hideHud()
+    m.hud.visible = false
+    m.hudNextFocused = false
+    setNextHighlight()
+end sub
+
+sub setNextHighlight()
+    if m.hudNextFocused then
+        m.hudNextBg.color = "0xd4af5cFF"
+        m.top.findNode("hudNext").color = "0x0d0b1aFF"
+    else
+        m.hudNextBg.color = "0x1a1525FF"
+        m.top.findNode("hudNext").color = "0xf5f0ebFF"
+    end if
+end sub
+
+sub togglePause()
+    if m.player.state = "paused" then
+        m.player.control = "resume"
+    else if m.player.state = "playing" or m.player.state = "buffering" then
+        m.player.control = "pause"
+    end if
+    showHud()
+end sub
+
+sub seekTo(target as double)
+    dur = m.player.duration
+    if target < 0 then target = 0
+    if dur > 0 and target > dur - 1 then target = dur - 1
+    m.player.seek = target
+    m.scrub.position = target
+    nextCardUpdate(m.card, target, dur)
+    updateNextCard()
+    drawProgress(target, dur)
+end sub
+
+sub applyScrubAction(a as dynamic)
+    if a = invalid then return
+    if a.kind = "begin" then
+        if m.player.state = "playing" then m.player.control = "pause"
+        m.hudScrub.visible = true
+        drawProgress(a.target, m.player.duration)
+    else if a.kind = "preview" then
+        drawProgress(a.target, m.player.duration)
+    else if a.kind = "skip" then
+        seekTo(m.player.position + a.by)
+    else if a.kind = "seek" then
+        m.scrubTimer.control = "stop"
+        m.hudScrub.visible = false
+        seekTo(a.to)
+        if a.resume then m.player.control = "resume"
+    else if a.kind = "cancel" then
+        m.scrubTimer.control = "stop"
+        m.hudScrub.visible = false
+        if a.resume then m.player.control = "resume"
+    end if
+end sub
+
+sub onScrubTimer()
+    applyScrubAction(scrubPoll(m.scrub, nowMs()))
+end sub
+
+' ---------- next-episode card ----------
+
+sub updateNextCard()
+    shown = m.card.shown and not m.stillCard.visible
+    if shown and not m.nextCardNode.visible then
+        ' A hold that was scrubbing when the card came up ends where it was.
+        applyScrubAction(scrubCancel(m.scrub))
+        m.cardFocus = 0
+        nxt = m.playing.next
+        m.nextTitle.text = episodeLabel(nxt) + "  ·  " + nxt.title
+        drawCardFocus()
+    end if
+    m.nextCardNode.visible = shown
+    if shown then m.nextIn.text = "Next episode in " + m.card.secondsLeft.toStr()
+end sub
+
+sub drawCardFocus()
+    if m.cardFocus = 0 then
+        m.nextPlayBg.color = "0xd4af5cFF"
+        m.top.findNode("nextPlay").color = "0x0d0b1aFF"
+        m.nextHideBg.color = "0x2a2238FF"
+        m.top.findNode("nextHide").color = "0xf5f0ebFF"
+    else
+        m.nextPlayBg.color = "0x2a2238FF"
+        m.top.findNode("nextPlay").color = "0xf5f0ebFF"
+        m.nextHideBg.color = "0xd4af5cFF"
+        m.top.findNode("nextHide").color = "0x0d0b1aFF"
+    end if
+end sub
+
+' Hide keeps the card away for this episode; the next one still plays at the
+' end.
+sub hideNextCard()
+    nextCardHide(m.card)
+    m.nextCardNode.visible = false
+end sub
+
+' ---------- Still watching? ----------
+
+sub showStill()
+    m.player.control = "stop"
+    m.hud.visible = false
+    m.stillFocus = 0
+    drawStillFocus()
+    m.stillCard.visible = true
+end sub
+
+sub drawStillFocus()
+    if m.stillFocus = 0 then
+        m.stillContinueBg.color = "0xd4af5cFF"
+        m.top.findNode("stillContinue").color = "0x0d0b1aFF"
+        m.stillStopBg.color = "0x2a2238FF"
+        m.top.findNode("stillStop").color = "0xf5f0ebFF"
+    else
+        m.stillContinueBg.color = "0x2a2238FF"
+        m.top.findNode("stillContinue").color = "0xf5f0ebFF"
+        m.stillStopBg.color = "0xd4af5cFF"
+        m.top.findNode("stillStop").color = "0x0d0b1aFF"
+    end if
+end sub
+
+sub stillChoose(cont as boolean)
+    m.stillCard.visible = false
+    if cont then
+        playNext(false)
+    else
+        item = m.playing.item
+        if item.k = "e" then
+            stopToShowPage(m.lib.byId[item.showId])
+        else
+            stopPlayback()
+        end if
+    end if
+end sub
+
+' ---------- audio and subtitles ----------
+
+sub openTrackMenu()
+    applyScrubAction(scrubCancel(m.scrub))
+    content = CreateObject("roSGNode", "ContentNode")
+    m.trackEntries = []
+    audio = m.player.availableAudioTracks
+    current = m.player.currentAudioTrack
+    if audio <> invalid then
+        for each tr in audio
+            name = tr.Name
+            if name = invalid or name = "" then name = tr.Language
+            if name = invalid or name = "" then name = "Track " + (m.trackEntries.Count() + 1).toStr()
+            mark = "   "
+            if tr.Track = current then mark = "✓ "
+            addTrackEntry(content, mark + "Audio: " + name, { kind: "audio", track: tr.Track })
+        end for
+    end if
+    subs = m.player.availableSubtitleTracks
+    captionsOn = m.player.globalCaptionMode = "On"
+    mark = "   "
+    if not captionsOn then mark = "✓ "
+    addTrackEntry(content, mark + "Subtitles: Off", { kind: "subOff" })
+    if subs <> invalid then
+        n = 0
+        for each tr in subs
+            n = n + 1
+            name = tr.Description
+            if name = invalid or name = "" then name = tr.Language
+            if name = invalid or name = "" then name = "Track " + n.toStr()
+            mark = "   "
+            if captionsOn and tr.TrackName = m.player.subtitleTrack then mark = "✓ "
+            addTrackEntry(content, mark + "Subtitles: " + name, { kind: "sub", track: tr.TrackName })
+        end for
+    end if
+    m.trackMenu.content = content
+    m.trackLayer.visible = true
+    m.trackMenu.jumpToItem = 0
+    m.trackMenu.SetFocus(true)
+    showHud()
+end sub
+
+sub addTrackEntry(content as object, label as string, entry as object)
+    n = CreateObject("roSGNode", "ContentNode")
+    n.title = label
+    content.AppendChild(n)
+    m.trackEntries.Push(entry)
+end sub
+
+sub onTrackSelected()
+    idx = m.trackMenu.itemSelected
+    if idx < 0 or idx >= m.trackEntries.Count() then return
+    e = m.trackEntries[idx]
+    if e.kind = "audio" then
+        m.player.audioTrack = e.track
+    else if e.kind = "subOff" then
+        m.player.globalCaptionMode = "Off"
+    else if e.kind = "sub" then
+        m.player.subtitleTrack = e.track
+        m.player.globalCaptionMode = "On"
+    end if
+    closeTrackMenu()
+end sub
+
+sub closeTrackMenu()
+    m.trackLayer.visible = false
+    m.playerKeys.SetFocus(true)
+end sub
+
+' ---------- the remote ----------
+
+function playerKey(key as string, press as boolean) as boolean
+    if press then stillNoteInput(m.still, nowMs())
+    ' A key let go ends a hold, whatever came up meanwhile.
+    if not press then
+        if key = "left" or key = "right" then
+            dir = 1
+            if key = "left" then dir = -1
+            applyScrubAction(scrubRelease(m.scrub, dir, nowMs()))
+        end if
+        return true
+    end if
+
+    if m.stillCard.visible then
+        if key = "left" or key = "right" or key = "up" or key = "down" then
+            m.stillFocus = 1 - m.stillFocus
+            drawStillFocus()
+        else if key = "OK" or key = "play" then
+            stillChoose(m.stillFocus = 0)
+        else if key = "back" then
+            stillChoose(false)
+        end if
+        return true
+    end if
+
+    if m.trackLayer.visible then
+        if key = "back" or key = "options" then closeTrackMenu()
+        return true
+    end if
+
+    if m.nextCardNode.visible then
+        ' The card takes the keys while it is up, so a press acts on it alone.
+        if key = "left" or key = "right" then
+            m.cardFocus = 1 - m.cardFocus
+            drawCardFocus()
+        else if key = "OK" then
+            if m.cardFocus = 0 then
+                playNext(false)
+            else
+                hideNextCard()
+            end if
+        else if key = "back" then
+            hideNextCard()
+        else if key = "play" then
+            togglePause()
+        end if
+        return true
+    end if
+
+    if key = "back" then
+        if m.scrub.latched then
+            applyScrubAction(scrubCancel(m.scrub))
+        else if m.hud.visible then
+            hideHud()
+        else
+            stopPlayback()
+        end if
+        return true
+    end if
+
+    if key = "left" or key = "right" then
+        if m.hudNextFocused then
+            m.hudNextFocused = false
+            setNextHighlight()
+        end if
+        dir = 1
+        if key = "left" then dir = -1
+        scrubPress(m.scrub, dir, nowMs())
+        m.scrubTimer.control = "start"
+        showHud()
+        return true
+    end if
+    if key = "rewind" or key = "fastforward" then
+        dir = 1
+        if key = "rewind" then dir = -1
+        applyScrubAction(scrubLatch(m.scrub, dir, nowMs()))
+        m.scrubTimer.control = "start"
+        showHud()
+        return true
+    end if
+    if key = "replay" then
+        seekTo(m.player.position - 10)
+        showHud()
+        return true
+    end if
+    if key = "OK" or key = "play" then
+        if m.scrub.latched then
+            applyScrubAction(scrubCommit(m.scrub))
+        else if key = "OK" and m.hudNextFocused and m.hud.visible then
+            playNext(false)
+        else
+            togglePause()
+        end if
+        return true
+    end if
+    if key = "down" then
+        if m.hud.visible and m.playing <> invalid and m.playing.next <> invalid then
+            m.hudNextFocused = true
+            setNextHighlight()
+        end if
+        showHud()
+        return true
+    end if
+    if key = "up" then
+        m.hudNextFocused = false
+        setNextHighlight()
+        showHud()
+        return true
+    end if
+    if key = "options" then
+        openTrackMenu()
+        return true
+    end if
+    return true
+end function

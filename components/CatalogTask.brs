@@ -2,19 +2,21 @@
 ' Publishes twice when possible: cached catalog immediately (fast boot),
 ' then the fresh scan only if the library signature changed.
 '
-' Catalog shape (v3):
+' Catalog shape (v5):
 '   { v, sig, root, fromCache,
-'     movies: [{ id, dir, file, srt, title, year, genre, fanart }],
+'     movies: [{ id, dir, file, srt, title, year, genre, fanart, mt }],
 '     shows:  [{ id, dir, title, year, fanart,
-'                seasons: [{ n, eps: [{ id, file, s, e, title, srt, ord, th }] }] }] }
+'                seasons: [{ n, eps: [{ id, file, s, e, title, srt, ord, th, mt }] }] }] }
 ' th=1 when a sidecar episode thumbnail (<basename>.jpg) sits beside the file.
+' mt is the video file's modification time (epoch seconds, 0 when unknown);
+' Recently Added and the hero read it.
 ' All paths are relative to root. Poster is dir + "/poster.jpg" (census: always present).
 
 sub init()
-    m.top.functionName = "run"
+    m.top.functionName = "scanLibrary"
 end sub
 
-sub run()
+sub scanLibrary()
     m.rxCross = CreateObject("roRegex", "(\d+)x(\d+)", "i")
     fs = CreateObject("roFileSystem")
     root = discoverRoot(fs)
@@ -27,7 +29,7 @@ sub run()
     end if
     if cachedText <> invalid and cachedText <> "" then
         cat = ParseJson(cachedText)
-        if cat <> invalid and cat.v = 4 and cat.movies <> invalid and cat.shows <> invalid then
+        if cat <> invalid and cat.v = 5 and cat.movies <> invalid and cat.shows <> invalid then
             cat.root = root
             cat.fromCache = true
             cachedSig = cat.sig
@@ -40,7 +42,7 @@ sub run()
     if root = "" then
         print "CATALOG: no source root"
         if not published then
-            m.top.catalog = { v: 4, sig: "", root: "", fromCache: false, movies: [], shows: [] }
+            m.top.catalog = { v: 5, sig: "", root: "", fromCache: false, movies: [], shows: [] }
         end if
         return
     end if
@@ -141,7 +143,7 @@ function scanAll(fs as object, root as string) as object
     end if
     shows.SortBy("title")
 
-    return { v: 4, sig: sha8(idText), root: root, fromCache: false, movies: movies, shows: shows }
+    return { v: 5, sig: sha8(idText), root: root, fromCache: false, movies: movies, shows: shows }
 end function
 
 function scanMovieDir(fs as object, genre as string, dirName as string, path as string) as dynamic
@@ -161,7 +163,7 @@ function scanMovieDir(fs as object, genre as string, dirName as string, path as 
     if video = "" then return invalid
     ty = parseTitleYear(dirName)
     dir = "MOVIES/" + genre + "/" + dirName
-    return { id: sha8(dir + "/" + video), dir: dir, file: video, srt: srt, title: ty.title, year: ty.year, genre: genre, fanart: fanart }
+    return { id: sha8(dir + "/" + video), dir: dir, file: video, srt: srt, title: ty.title, year: ty.year, genre: genre, fanart: fanart, mt: fileTime(fs, path + video) }
 end function
 
 function scanSeriesDir(fs as object, rxEp as object, dirName as string, path as string) as dynamic
@@ -216,13 +218,20 @@ function scanSeasonDir(fs as object, rxEp as object, showDir as string, seasonNa
                     th = 0
                     if jpgs.DoesExist(base) then th = 1
                     rel = showDir + "/" + seasonName + "/" + f
-                    eps.Push({ id: sha8(rel), file: seasonName + "/" + f, s: s, e: e, title: epTitle, srt: srt, ord: s * 1000 + e, th: th })
+                    eps.Push({ id: sha8(rel), file: seasonName + "/" + f, s: s, e: e, title: epTitle, srt: srt, ord: s * 1000 + e, th: th, mt: fileTime(fs, path + f) })
                 end if
             end if
         end if
     end for
     eps.SortBy("ord")
     return eps
+end function
+
+' A file's modification time in epoch seconds; 0 when the drive will not say.
+function fileTime(fs as object, path as string) as integer
+    st = fs.Stat(path)
+    if st = invalid or st.mtime = invalid then return 0
+    return st.mtime.AsSeconds()
 end function
 
 function epTitleFrom(fileName as string, epNum as integer) as string

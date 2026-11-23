@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Generate all Marquee Roku channel artwork from the master logo.
 
-Usage: python3 tools/gen_assets.py
+Usage: python3 tools/gen_assets.py           (everything; needs the logo)
+       python3 tools/gen_assets.py --tiles   (the utility and profile tiles)
 Reads ~/Downloads/Marqueelogo.PNG, writes into images/.
 Palette comes from the desktop build's Theme.qml.
 """
 import math
 import os
+import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
@@ -173,60 +175,98 @@ def wordmark() -> None:
     print('wordmark:', wm.size)
 
 
-def tile(base_color, border_color) -> Image.Image:
-    t = Image.new('RGBA', (196, 264), base_color + (255,))
+UTIL_W, UTIL_H = 170, 96       # pinned utility row tiles
+PICK_W, PICK_H = 196, 264       # profile picker tiles
+
+
+def util_tile(border, draw_icon, label: str | None, base=SURF) -> Image.Image:
+    """A compact utility-row tile: icon on the left, label on the right.
+    A tile with no label leaves the right side to the label the channel
+    draws itself (the profile switch shows the active profile's name)."""
+    t = Image.new('RGBA', (UTIL_W, UTIL_H), base + (255,))
     d = ImageDraw.Draw(t)
-    d.rectangle([0, 0, 195, 263], outline=border_color + (255,), width=3)
+    d.rectangle([0, 0, UTIL_W - 1, UTIL_H - 1], outline=border + (255,), width=3)
+    draw_icon(d, 32, UTIL_H // 2)
+    if label:
+        f = ImageFont.truetype(FONT, 19)
+        words = label.split(' ')
+        lines = [label] if d.textlength(label, font=f) <= 100 else [' '.join(words[:-1]), words[-1]]
+        y = UTIL_H // 2 - (len(lines) * 24) // 2
+        for ln in lines:
+            d.text((60, y), ln, font=f, fill=TXT + (255,))
+            y += 24
     return t
 
 
-def tile_label(t: Image.Image, text: str, color=TXT) -> None:
+def icon_search(d, cx, cy):
+    d.ellipse([cx - 14, cy - 16, cx + 8, cy + 6], outline=GOLD_B + (255,), width=5)
+    d.line([cx + 5, cy + 3, cx + 17, cy + 15], fill=GOLD_B + (255,), width=6)
+
+
+def icon_shuffle(d, cx, cy):
+    for (x, y) in [(0, -14), (-12, 0), (12, 0), (-12, 14), (12, 14)]:
+        d.ellipse([cx + x - 5, cy + y - 5 - 4, cx + x + 5, cy + y + 5 - 4], fill=GOLD_B + (255,))
+
+
+def icon_home(d, cx, cy):
+    d.polygon([(cx - 18, cy - 2), (cx, cy - 18), (cx + 18, cy - 2)], fill=GOLD_B + (255,))
+    d.rectangle([cx - 12, cy - 2, cx + 12, cy + 16], fill=GOLD_B + (255,))
+    d.rectangle([cx - 4, cy + 5, cx + 4, cy + 16], fill=SURF + (255,))
+
+
+def icon_movies(d, cx, cy):
+    d.rectangle([cx - 16, cy - 14, cx + 16, cy + 14], outline=GOLD_B + (255,), width=4)
+    for y in (-9, 0, 9):
+        d.rectangle([cx - 13, cy + y - 2, cx - 9, cy + y + 2], fill=GOLD_B + (255,))
+        d.rectangle([cx + 9, cy + y - 2, cx + 13, cy + y + 2], fill=GOLD_B + (255,))
+
+
+def icon_tv(d, cx, cy):
+    d.rectangle([cx - 18, cy - 12, cx + 18, cy + 12], outline=GOLD_B + (255,), width=4)
+    d.line([cx - 8, cy + 18, cx + 8, cy + 18], fill=GOLD_B + (255,), width=4)
+
+
+def icon_person(d, cx, cy, color=GOLD_B, scale=1.0):
+    r = int(9 * scale)
+    d.ellipse([cx - r, cy - int(20 * scale), cx + r, cy - int(2 * scale)], fill=color + (255,))
+    d.pieslice([cx - int(18 * scale), cy + int(2 * scale), cx + int(18 * scale), cy + int(38 * scale)], 180, 360, fill=color + (255,))
+
+
+def icon_plus(d, cx, cy, color=GOLD_B, scale=1.0):
+    a, b = int(22 * scale), int(5 * scale)
+    d.rectangle([cx - a, cy - b, cx + a, cy + b], fill=color + (255,))
+    d.rectangle([cx - b, cy - a, cx + b, cy + a], fill=color + (255,))
+
+
+def picker_tile(base, border, draw_icon) -> Image.Image:
+    """A profile picker tile; the channel draws the name along the bottom."""
+    t = Image.new('RGBA', (PICK_W, PICK_H), base + (255,))
     d = ImageDraw.Draw(t)
-    f = ImageFont.truetype(FONT, 24)
-    y = 196
-    for wd in text.split(' ')[:2]:
-        w = d.textlength(wd, font=f)
-        d.text(((196 - w) / 2, y), wd, font=f, fill=color + (255,))
-        y += 28
+    d.rectangle([0, 0, PICK_W - 1, PICK_H - 1], outline=border + (255,), width=3)
+    draw_icon(d)
+    return t
 
 
 def tiles() -> None:
-    t = tile(SURF, PURPLE)
-    d = ImageDraw.Draw(t)
-    d.ellipse([58, 52, 122, 116], outline=GOLD_B + (255,), width=9)
-    d.line([116, 110, 150, 144], fill=GOLD_B + (255,), width=11)
-    tile_label(t, 'Search')
-    t.convert('RGB').save(os.path.join(OUT, 'tile-search.png'))
-
-    t = tile(SURF, PURPLE)
-    d = ImageDraw.Draw(t)
-    for (cx, cy) in [(98, 58), (66, 104), (130, 104), (66, 150), (130, 150)]:
-        d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=GOLD_B + (255,))
-    tile_label(t, 'Play Something')
-    t.convert('RGB').save(os.path.join(OUT, 'tile-shuffle.png'))
-
-    star = []
-    cx, cy, R, r = 98, 104, 52, 21
-    for i in range(10):
-        ang = -math.pi / 2 + i * math.pi / 5
-        rad = R if i % 2 == 0 else r
-        star.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
-
-    t = tile(KBG, KACC)
-    d = ImageDraw.Draw(t)
-    d.polygon(star, fill=KACC + (255,))
-    tile_label(t, 'Kids', color=(255, 245, 230))
-    t.convert('RGB').save(os.path.join(OUT, 'tile-kids.png'))
-
-    t = tile(SURF, KWARM)
-    d = ImageDraw.Draw(t)
-    d.polygon(star, outline=KWARM + (255,), width=5)
-    tile_label(t, 'Exit Kids')
-    t.convert('RGB').save(os.path.join(OUT, 'tile-kids-exit.png'))
+    save = lambda img, name: img.convert('RGB').save(os.path.join(OUT, name))
+    save(util_tile(PURPLE, icon_search, 'Search'), 'tile-search.png')
+    save(util_tile(PURPLE, icon_shuffle, 'Play Something'), 'tile-shuffle.png')
+    save(util_tile(PURPLE, icon_home, 'Home'), 'tile-home.png')
+    save(util_tile(PURPLE, icon_movies, 'Movies'), 'tile-movies.png')
+    save(util_tile(PURPLE, icon_tv, 'TV Shows'), 'tile-tv.png')
+    save(util_tile(GOLD_C, icon_person, None), 'tile-profile.png')
+    save(util_tile(KACC, lambda d, cx, cy: icon_person(d, cx, cy, KACC), None, base=KBG), 'tile-profile-kids.png')
+    save(picker_tile(SURF, PURPLE, lambda d: icon_person(d, PICK_W // 2, 110, GOLD_B, 2.4)), 'pick-profile.png')
+    save(picker_tile(KBG, KACC, lambda d: icon_person(d, PICK_W // 2, 110, KACC, 2.4)), 'pick-profile-kids.png')
+    save(picker_tile(SURF, TXT2, lambda d: icon_plus(d, PICK_W // 2, 110, TXT2, 1.6)), 'pick-add.png')
 
 
 def main() -> None:
     os.makedirs(OUT, exist_ok=True)
+    if '--tiles' in sys.argv:
+        # The tiles need no logo, so they can be redrawn anywhere.
+        tiles()
+        return
     logo = load_logo()
     icon(logo)
     splash(1280, 720, 'splash_hd.png', logo)

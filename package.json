@@ -1,0 +1,14 @@
+{
+  "name": "marquee-roku",
+  "private": true,
+  "description": "Gate tools for the Marquee Roku channel: BrighterScript's compiler checks every BrightScript file, and the brs interpreter runs the rule tests.",
+  "scripts": {
+    "lint": "bsc --project bsconfig.json",
+    "test": "sh tools/test.sh",
+    "check": "npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@rokucommunity/brs": "0.47.6",
+    "brighterscript": "0.73.8"
+  }
+}

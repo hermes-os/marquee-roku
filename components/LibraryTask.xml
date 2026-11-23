@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="LibraryTask" extends="Task">
+    <interface>
+        <field id="catalog" type="assocarray"/>
+        <field id="metaVersion" type="integer" value="0"/>
+        <field id="request" type="assocarray" alwaysNotify="true"/>
+        <field id="lib" type="assocarray" alwaysNotify="true"/>
+        <field id="response" type="assocarray" alwaysNotify="true"/>
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/LibraryTask.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Text.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Policy.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/CatalogUrls.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Library.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Watch.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Similar.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Rows.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Hero.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Search.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Tmdb.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Content.brs"/>
+</component>

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="PosterCell" extends="Group">
     <interface>
-        <field id="itemContent" type="node" onChange="onContent"/>
+        <field id="itemContent" type="node" onChange="layout"/>
+        <field id="width" type="float" onChange="layout"/>
+        <field id="height" type="float" onChange="layout"/>
         <field id="focusPercent" type="float" onChange="onFocus"/>
     </interface>
     <script type="text/brightscript" uri="pkg:/components/PosterCell.brs"/>
@@ -11,5 +13,14 @@
         </Rectangle>
         <Label id="caption" translation="[0,268]" width="196" height="26" horizAlign="center" color="0x9b8fb0FF"/>
         <Rectangle id="progress" translation="[0,258]" width="0" height="6" color="0xc9a84cFF"/>
+        <Label id="tileLabel" width="196" height="30" horizAlign="center" vertAlign="center" color="0xf5f0ebFF" visible="false"/>
+        <Group id="heroText" visible="false">
+            <Rectangle id="heroShade" width="700" height="330" color="0x0d0b1aC0"/>
+            <Label id="heroCat" translation="[36,40]" width="620" color="0xd4af5cFF"/>
+            <Label id="heroTitle" translation="[36,76]" width="620" wrap="true" maxLines="2" color="0xf5f0ebFF"/>
+            <Label id="heroFacts" translation="[36,176]" width="620" color="0x9b8fb0FF"/>
+            <Label id="heroOverview" translation="[36,210]" width="620" height="70" wrap="true" maxLines="3" color="0xf5f0ebFF"/>
+            <Label id="heroHint" translation="[36,288]" width="620" color="0x6b6178FF" text="OK to play   ·   Left and Right for more"/>
+        </Group>
     </children>
 </component>

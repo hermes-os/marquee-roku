@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="MarqueeScene" extends="Scene">
-    <script type="text/brightscript" uri="pkg:/components/MarqueeScene.brs"/>
-    <script type="text/brightscript" uri="pkg:/components/Utils.brs"/>
-    <script type="text/brightscript" uri="pkg:/components/WatchState.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/scene/Scene.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/scene/Browse.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/scene/Details.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/scene/PlayerUi.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/scene/ProfilesUi.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Text.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Policy.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/CatalogUrls.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Library.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Watch.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Player.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Profiles.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Registry.brs"/>
     <children>
         <Rectangle id="bg" width="1280" height="720" color="0x0d0b1aFF">
             <Poster id="backdrop" width="1280" height="720" loadDisplayMode="scaleToZoom" opacity="0.18"/>
@@ -13,60 +23,143 @@
             <Label id="crumb" text="" translation="[350,42]" color="0x9b8fb0FF"/>
             <Label id="clockLbl" text="" translation="[1080,42]" width="140" horizAlign="right" color="0x9b8fb0FF"/>
 
-            <!-- Browse: one RowList reused for every browse context -->
+            <!-- Show page header (above the season rows) -->
+            <Group id="showHeader" visible="false">
+                <Label id="showTitle" translation="[60,92]" width="1160" color="0xf5f0ebFF"/>
+                <Label id="showFacts" translation="[60,146]" width="1160" color="0xd4af5cFF"/>
+                <Label id="showOverview" translation="[60,180]" width="1000" height="80" wrap="true" maxLines="3" color="0x9b8fb0FF"/>
+                <LabelList id="showActions" translation="[60,268]" itemSize="[520,48]" numRows="1" color="0xf5f0ebFF" focusedColor="0x0d0b1aFF" focusBitmapBlendColor="0xd4af5cFF"/>
+            </Group>
+
+            <!-- Browse: one RowList for Home, Movies, TV Shows, Search and the show page -->
             <RowList
                 id="rows"
-                translation="[60,110]"
+                translation="[60,96]"
                 itemComponentName="PosterCell"
                 itemSize="[1160,294]"
-                numRows="2"
+                numRows="3"
                 rowItemSize="[[196,294]]"
-                itemSpacing="[0,64]"
+                itemSpacing="[0,40]"
                 rowItemSpacing="[[18,0]]"
-                rowLabelOffset="[[0,14]]"
+                rowLabelOffset="[[0,10]]"
                 showRowLabel="true"
                 rowFocusAnimationStyle="fixedFocusWrap"
-                vertFocusAnimationStyle="fixedFocus"
+                vertFocusAnimationStyle="floatingFocus"
                 focusBitmapBlendColor="0x7b5ea7FF"
                 visible="false"/>
 
-            <Label id="searchStatus" text="" translation="[60,120]" color="0x9b8fb0FF" visible="false"/>
-            <RowList
-                id="searchRows"
-                translation="[60,170]"
-                itemComponentName="PosterCell"
-                itemSize="[1160,294]"
-                numRows="2"
-                rowItemSize="[[196,294]]"
-                itemSpacing="[0,64]"
-                rowItemSpacing="[[18,0]]"
-                rowLabelOffset="[[0,14]]"
-                showRowLabel="true"
-                rowFocusAnimationStyle="fixedFocusWrap"
-                vertFocusAnimationStyle="fixedFocus"
-                focusBitmapBlendColor="0x7b5ea7FF"
-                visible="false"/>
+            <Label id="searchStatus" text="" translation="[60,80]" color="0x9b8fb0FF" visible="false"/>
 
-            <!-- Detail overlay (movie or episode confirm) -->
+            <!-- Details: a movie, or one episode -->
             <Group id="detail" visible="false">
-                <Rectangle width="1280" height="720" color="0x0d0b1aE8"/>
-                <Poster id="detailPoster" translation="[100,140]" width="293" height="440" loadDisplayMode="scaleToFit"/>
-                <Label id="detailTitle" translation="[450,150]" width="730" color="0xf5f0ebFF" wrap="true" maxLines="2"/>
-                <Label id="detailMeta" translation="[450,260]" width="730" color="0x9b8fb0FF"/>
+                <Poster id="detailBackdrop" width="1280" height="720" loadDisplayMode="scaleToZoom" opacity="0.35"/>
+                <Rectangle width="1280" height="720" color="0x0d0b1aC8"/>
+                <Poster id="detailPoster" translation="[60,96]" width="220" height="330" loadDisplayMode="scaleToFit"/>
+                <Label id="detailTitle" translation="[310,96]" width="910" color="0xf5f0ebFF" wrap="true" maxLines="2"/>
+                <Label id="detailMeta" translation="[310,166]" width="910" color="0xd4af5cFF"/>
+                <Label id="detailGenres" translation="[310,198]" width="910" color="0x9b8fb0FF"/>
+                <Label id="detailOverview" translation="[310,232]" width="910" height="110" wrap="true" maxLines="4" color="0xf5f0ebFF"/>
+                <Label id="detailCredits" translation="[310,346]" width="910" height="52" wrap="true" maxLines="2" color="0x9b8fb0FF"/>
                 <LabelList
                     id="detailActions"
-                    translation="[450,330]"
-                    itemSize="[500,58]"
-                    numRows="4"
+                    translation="[310,404]"
+                    itemSize="[420,44]"
+                    numRows="3"
                     color="0xf5f0ebFF"
                     focusedColor="0x0d0b1aFF"
-                    focusBitmapBlendColor="0x7b5ea7FF">
+                    focusBitmapBlendColor="0x7b5ea7FF"/>
+                <RowList
+                    id="similarRows"
+                    translation="[60,548]"
+                    itemComponentName="PosterCell"
+                    itemSize="[1160,170]"
+                    numRows="1"
+                    rowItemSize="[[100,150]]"
+                    itemSpacing="[0,0]"
+                    rowItemSpacing="[[14,0]]"
+                    rowLabelOffset="[[0,6]]"
+                    showRowLabel="true"
+                    rowFocusAnimationStyle="floatingFocus"
+                    focusBitmapBlendColor="0x7b5ea7FF"
+                    visible="false"/>
+            </Group>
 
-                </LabelList>
+            <!-- Who's watching? -->
+            <Group id="picker" visible="false">
+                <Label id="pickerTitle" text="Who's watching?" translation="[0,170]" width="1280" horizAlign="center" color="0xf5f0ebFF"/>
+                <RowList
+                    id="pickerRow"
+                    translation="[60,260]"
+                    itemComponentName="PosterCell"
+                    itemSize="[1160,300]"
+                    numRows="1"
+                    rowItemSize="[[196,264]]"
+                    rowItemSpacing="[[24,0]]"
+                    showRowLabel="false"
+                    rowFocusAnimationStyle="floatingFocus"
+                    focusBitmapBlendColor="0xd4af5cFF"/>
+                <Label id="pickerHint" text="" translation="[0,600]" width="1280" horizAlign="center" color="0x6b6178FF"/>
             </Group>
 
             <!-- Player -->
-            <Video id="player" width="1280" height="720" visible="false" enableUI="true"/>
+            <Group id="playerLayer" visible="false">
+                <Video id="player" width="1280" height="720" enableUI="false"/>
+                <Group id="hud" visible="false">
+                    <Rectangle translation="[0,520]" width="1280" height="200" color="0x000000B0"/>
+                    <Label id="hudTitle" translation="[60,540]" width="1000" color="0xf5f0ebFF"/>
+                    <Label id="hudSub" translation="[60,576]" width="1000" color="0x9b8fb0FF"/>
+                    <Rectangle id="hudTrack" translation="[60,620]" width="1160" height="6" color="0x3a3350FF"/>
+                    <Rectangle id="hudBar" translation="[60,620]" width="0" height="6" color="0xd4af5cFF"/>
+                    <Rectangle id="hudScrub" translation="[60,612]" width="4" height="22" color="0xf5f0ebFF" visible="false"/>
+                    <Label id="hudTime" translation="[60,636]" width="400" color="0xf5f0ebFF"/>
+                    <Label id="hudLeft" translation="[820,636]" width="400" horizAlign="right" color="0x9b8fb0FF"/>
+                    <Label id="hudHint" translation="[60,672]" width="900" color="0x6b6178FF" text="Left 10s back   Right 30s on   hold to scrub   * audio and subtitles"/>
+                    <Rectangle id="hudNextBg" translation="[1000,666]" width="220" height="40" color="0x1a1525FF" visible="false">
+                        <Label id="hudNext" text="Next Episode" width="220" height="40" horizAlign="center" vertAlign="center" color="0xf5f0ebFF"/>
+                    </Rectangle>
+                </Group>
+                <Label id="hudState" translation="[0,330]" width="1280" horizAlign="center" color="0xf5f0ebFF" visible="false"/>
+
+                <!-- Next episode card -->
+                <Group id="nextCard" translation="[780,420]" visible="false">
+                    <Rectangle width="440" height="170" color="0x1a1525F0"/>
+                    <Label id="nextIn" translation="[20,16]" width="400" color="0xd4af5cFF"/>
+                    <Label id="nextTitle" translation="[20,50]" width="400" color="0xf5f0ebFF" wrap="true" maxLines="2"/>
+                    <Rectangle id="nextPlayBg" translation="[20,114]" width="190" height="40" color="0xd4af5cFF">
+                        <Label id="nextPlay" text="Play Now" width="190" height="40" horizAlign="center" vertAlign="center" color="0x0d0b1aFF"/>
+                    </Rectangle>
+                    <Rectangle id="nextHideBg" translation="[230,114]" width="190" height="40" color="0x2a2238FF">
+                        <Label id="nextHide" text="Hide" width="190" height="40" horizAlign="center" vertAlign="center" color="0xf5f0ebFF"/>
+                    </Rectangle>
+                </Group>
+
+                <!-- Still watching? -->
+                <Group id="stillCard" visible="false">
+                    <Rectangle width="1280" height="720" color="0x0d0b1aE0"/>
+                    <Label id="stillTitle" text="Still watching?" translation="[0,270]" width="1280" horizAlign="center" color="0xf5f0ebFF"/>
+                    <Rectangle id="stillContinueBg" translation="[430,360]" width="200" height="48" color="0xd4af5cFF">
+                        <Label id="stillContinue" text="Continue" width="200" height="48" horizAlign="center" vertAlign="center" color="0x0d0b1aFF"/>
+                    </Rectangle>
+                    <Rectangle id="stillStopBg" translation="[650,360]" width="200" height="48" color="0x2a2238FF">
+                        <Label id="stillStop" text="Stop" width="200" height="48" horizAlign="center" vertAlign="center" color="0xf5f0ebFF"/>
+                    </Rectangle>
+                </Group>
+
+                <!-- Audio and subtitles -->
+                <Group id="trackLayer" visible="false">
+                    <Rectangle translation="[820,0]" width="460" height="720" color="0x0d0b1aF0"/>
+                    <Label id="trackTitle" text="Audio and Subtitles" translation="[850,60]" width="400" color="0xd4af5cFF"/>
+                    <LabelList
+                        id="trackMenu"
+                        translation="[850,110]"
+                        itemSize="[400,44]"
+                        numRows="12"
+                        color="0xf5f0ebFF"
+                        focusedColor="0x0d0b1aFF"
+                        focusBitmapBlendColor="0x7b5ea7FF"/>
+                </Group>
+                <Group id="playerKeys" focusable="true"/>
+            </Group>
 
             <!-- Empty / scanning states -->
             <Label id="stateLbl" text="Looking for the Tape Machine drive..." translation="[0,330]" width="1280" horizAlign="center" color="0x9b8fb0FF"/>

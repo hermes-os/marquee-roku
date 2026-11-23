@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MetadataTask" extends="Task">
+    <interface>
+        <field id="catalog" type="assocarray"/>
+        <field id="version" type="integer" value="0" alwaysNotify="true"/>
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/MetadataTask.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Text.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Library.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/CatalogUrls.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Policy.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Tmdb.brs"/>
+</component>
