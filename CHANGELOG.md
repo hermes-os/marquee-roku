@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Moving down the rows keeps the focused row on screen: the rows now scroll
+  with the focus. Before, the focus went off the bottom of the screen for
+  about a row and a half before the rows moved.
+- A show page's More Like This row gets its own size and spacing on the TV.
+  Before, the TV ignored the new row's size (arrays read back from a node
+  field cannot grow there), and the console logged four errors per show.
 - The library streams from the iMac's media server (DLNA/minidlna) over the
   home network instead of the TV's USB drive. The channel finds the server by
   itself (SSDP), keeps to the largest library and remembers it across address

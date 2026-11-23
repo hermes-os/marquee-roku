@@ -226,13 +226,19 @@ sub onSimilarResponse(res as object)
             if row <> invalid and m.rows.content <> invalid and rowIndexOf("more-like-this") < 0 then
                 m.rows.content.AppendChild(row)
                 m.rowIds.Push("more-like-this")
-                sizes = m.rows.rowItemSize
+                ' Arrays read back from node fields are fixed-size on the TV
+                ' (Push is ignored), so copy each into a new array first.
+                sizes = []
+                sizes.Append(m.rows.rowItemSize)
                 sizes.Push([196, 294])
-                heights = m.rows.rowHeights
+                heights = []
+                heights.Append(m.rows.rowHeights)
                 heights.Push(294)
-                spacing = m.rows.rowItemSpacing
+                spacing = []
+                spacing.Append(m.rows.rowItemSpacing)
                 spacing.Push([18, 0])
-                labels = m.rows.showRowLabel
+                labels = []
+                labels.Append(m.rows.showRowLabel)
                 labels.Push(true)
                 m.rows.rowItemSize = sizes
                 m.rows.rowHeights = heights

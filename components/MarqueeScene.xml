@@ -46,7 +46,7 @@
                 rowLabelOffset="[[0,10]]"
                 showRowLabel="true"
                 rowFocusAnimationStyle="fixedFocusWrap"
-                vertFocusAnimationStyle="floatingFocus"
+                vertFocusAnimationStyle="fixedFocus"
                 focusBitmapBlendColor="0x7b5ea7FF"
                 visible="false"/>
 
