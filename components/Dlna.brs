@@ -29,6 +29,19 @@ function ssdpParseReply(text as dynamic) as dynamic
     return out
 end function
 
+' A UDP socket bound to a local port for the replies (the first free one of a
+' few); unbound if none is free, which still works where sending binds.
+function ssdpSocket() as object
+    for p = 47810 to 47829
+        sock = CreateObject("roDatagramSocket")
+        local = CreateObject("roSocketAddress")
+        local.SetPort(p)
+        if sock.SetAddress(local) then return sock
+        sock.Close()
+    end for
+    return CreateObject("roDatagramSocket")
+end function
+
 ' Multicasts M-SEARCH (twice, UDP is lossy) and collects replies for waitMs.
 ' Returns the replies, one per LOCATION.
 function ssdpDiscover(waitMs as integer) as object
@@ -37,7 +50,7 @@ function ssdpDiscover(waitMs as integer) as object
     port = CreateObject("roMessagePort")
     addr = CreateObject("roSocketAddress")
     addr.SetAddress("239.255.255.250:1900")
-    sock = CreateObject("roDatagramSocket")
+    sock = ssdpSocket()
     sock.SetMessagePort(port)
     sock.SetSendToAddress(addr)
     sock.NotifyReadable(true)

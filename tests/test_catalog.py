@@ -85,7 +85,8 @@ def test_urls_serve_the_library_files(imac, scan, samples):
     # Up's sidecar is Up (2009).en.srt, which minidlna does not serve
     assert up["srt"] == ""
     pilot = next(s for s in cat["shows"] if s["title"] == "Bob's Show")["seasons"][0]["eps"][0]
-    assert fetch(cat, pilot["thumb"])[:2] == b"\xff\xd8"
+    assert pilot["thumb"].startswith("/MediaItems/")  # the .jpg itself, not 160 px album art
+    assert fetch(cat, pilot["thumb"]) == art
     assert fetch(cat, pilot["srt"]).decode() == SRT
     # seeking and resume read from the middle of the file: the server must honour ranges
     req = urllib.request.Request(cat["root"] + pilot["video"], headers={"Range": "bytes=1000-1999"})

@@ -32,12 +32,13 @@ per Marquee product direction.
   most recent first), Shows, and genre rows from the MOVIES folder structure.
 - Art comes from the library's own files: `poster.jpg` on cards,
   `fanart.jpg` on wide cards and series backdrops. Episode cards are wide
-  (348x196) and prefer the episode's own `<episode>.jpg`, then the show's
-  fanart, then its poster.
+  (348x196) and prefer the episode's own `<episode>.jpg` (full size, not
+  the server's 160 px album-art copy), then the show's fanart, then its
+  poster.
 - Play Something: movie-only random pick, preferring unwatched.
 - Shows drill down: series -> season rows -> episode detail.
 - Detail overlay: Resume from h:mm:ss / Play from beginning / Mark
-  watched-unwatched. Resume opens the stream at the saved position.
+  watched-unwatched.
 - Watch state in the Roku registry (position saved every 10s of playback,
   watched on finish). The section is kept under 11,000 bytes of the channel's
   ~16 KB by dropping the least recently touched entries, so a 1,000+ episode

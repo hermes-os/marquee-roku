@@ -698,14 +698,13 @@ sub startPlayback(item as object, resumeAt as integer)
     c.url = item.videoUri
     c.streamformat = item.fmt
     if item.srtUri <> "" then
-        c.AddFields({ SubtitleTracks: [{ Language: "en", Description: "English", TrackName: item.srtUri }] })
+        c.AddFields({ SubtitleTracks: [{ Language: "eng", Description: "English", TrackName: item.srtUri }] })
     end if
-    ' Resume through the content's start position: the player opens the
-    ' stream at that point instead of seeking after it has started buffering.
-    if resumeAt > 0 then c.PlayStart = resumeAt
     m.player.content = c
     m.player.visible = true
     m.player.SetFocus(true)
+    ' seek, not PlayStart: PlayStart would stop the viewer rewinding past it
+    if resumeAt > 0 then m.player.seek = resumeAt
     m.player.control = "play"
     print "SCENE: play "; item.videoUri; " resume="; resumeAt
 end sub
@@ -717,8 +716,10 @@ sub onPlayerState()
         code = m.player.errorCode
         print "SCENE: player errorCode="; code; " msg="; m.player.errorMsg
         stopPlayback(false)
-        ' 0 network, -1 HTTP, -2 timeout: the server, not the file
-        if code = 0 or code = -1 or code = -2 then
+        ' -1 network, -2 timeout, or an HTTP failure: the server, not the file
+        info = m.player.errorInfo
+        httpFail = info <> invalid and info.category = "http"
+        if code = -1 or code = -2 or httpFail then
             m.stateLbl.text = "Can't reach the iMac's library right now. Marquee is looking for it again."
             m.scanner.kick = true
         else

@@ -172,8 +172,11 @@ function libEpisodesFromSeason(base as string, showFolder as string, seasonFolde
                 if not seen.DoesExist(id) then
                     seen[id] = true
                     aliases[sha8("TV/" + showFolder + "/" + seasonFolder + "/" + k.title + libExt(k.video))] = id
+                    ' The episode's own <name>.jpg at full size; minidlna's album
+                    ' art for it is shrunk to 160 px, too small for a wide card.
+                    ' (A video whose title tag hides its name only has the latter.)
                     thumb = k.art
-                    if thumb = "" and images.DoesExist(LCase(k.title)) then thumb = images[LCase(k.title)]
+                    if images.DoesExist(LCase(k.title)) then thumb = images[LCase(k.title)]
                     eps.Push({
                         id: id, s: s, e: e, ord: s * 1000 + e, title: title,
                         video: libRel(base, k.video), fmt: libFmt(k.video),
