@@ -1,0 +1,13 @@
+{
+  "name": "marquee-roku",
+  "private": true,
+  "description": "Marquee Roku channel: lint/compile and catalog tests (see README, Gate)",
+  "scripts": {
+    "gate": "sh tools/gate.sh"
+  },
+  "devDependencies": {
+    "brighterscript": "0.73.8",
+    "@rokucommunity/bslint": "0.8.47",
+    "brs-node": "2.7.1"
+  }
+}

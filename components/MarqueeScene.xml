@@ -12,6 +12,7 @@
             <Poster id="brand" uri="pkg:/images/wordmark.png" translation="[60,26]" width="253" height="46" loadDisplayMode="scaleToFit"/>
             <Label id="crumb" text="" translation="[350,42]" color="0x9b8fb0FF"/>
             <Label id="clockLbl" text="" translation="[1080,42]" width="140" horizAlign="right" color="0x9b8fb0FF"/>
+            <Label id="netLbl" text="" translation="[640,44]" width="420" horizAlign="right" color="0xd4af5cFF"/>
 
             <!-- Browse: one RowList reused for every browse context -->
             <RowList
@@ -69,7 +70,7 @@
             <Video id="player" width="1280" height="720" visible="false" enableUI="true"/>
 
             <!-- Empty / scanning states -->
-            <Label id="stateLbl" text="Looking for the Tape Machine drive..." translation="[0,330]" width="1280" horizAlign="center" color="0x9b8fb0FF"/>
+            <Label id="stateLbl" text="Looking for the iMac's library..." translation="[0,330]" width="1280" horizAlign="center" color="0x9b8fb0FF"/>
             <Label id="hintLbl" text="" translation="[0,600]" width="1280" horizAlign="center" color="0x6b6178FF" visible="true"/>
         </Rectangle>
     </children>

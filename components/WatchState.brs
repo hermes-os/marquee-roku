@@ -1,6 +1,11 @@
-' Watch-state registry helpers. Section "marquee", one key per item id.
+' Watch-state registry helpers. Section "marquee", one key per catalog id.
 ' Value format: pos|dur|watched|touchedEpoch  (all integers, watched 0/1)
-' Registry space is ~16KB; wsPrune keeps the section bounded.
+' The channel's whole registry is ~16 KB; wsPrune keeps this section within
+' wsBudget() bytes so a 1,000+ episode library can never fill it.
+
+function wsBudget() as integer
+    return 11000
+end function
 
 function wsSection() as object
     return CreateObject("roRegistrySection", "marquee")
@@ -36,25 +41,60 @@ sub wsDelete(id as string)
     sec.Flush()
 end sub
 
-' Keep at most maxN entries; drop the least recently touched.
-sub wsPrune(maxN as integer)
+' Bytes the section uses: keys plus values, as the registry counts them.
+function wsBytes() as integer
     sec = wsSection()
-    keys = sec.GetKeyList()
-    if keys.Count() <= maxN then return
+    total = 0
+    for each key in sec.GetKeyList()
+        total = total + Len(key) + Len(sec.Read(key))
+    end for
+    return total
+end function
+
+' Drop the least recently touched entries until the section fits the budget.
+sub wsPrune(budget as integer)
+    sec = wsSection()
     entries = []
-    for each key in keys
-        v = wsParse(sec.Read(key))
+    total = 0
+    for each key in sec.GetKeyList()
+        raw = sec.Read(key)
+        v = wsParse(raw)
         t = 0
         if v <> invalid then t = v.t
-        entries.Push({ id: key, t: t })
+        size = Len(key) + Len(raw)
+        total = total + size
+        entries.Push({ id: key, t: t, size: size })
     end for
+    if total <= budget then return
     entries.SortBy("t")
-    dropN = entries.Count() - maxN
-    for i = 0 to dropN - 1
-        sec.Delete(entries[i].id)
+    for each e in entries
+        if total <= budget then exit for
+        sec.Delete(e.id)
+        total = total - e.size
     end for
     sec.Flush()
 end sub
+
+' Re-key watch state saved under old ids (aliases: old id -> current id).
+' When both exist the more recently touched entry wins. Returns entries moved.
+function wsMigrate(aliases as object) as integer
+    sec = wsSection()
+    moved = 0
+    for each key in sec.GetKeyList()
+        if aliases.DoesExist(key) and aliases[key] <> key then
+            newId = aliases[key]
+            raw = sec.Read(key)
+            old = wsParse(raw)
+            cur = invalid
+            if sec.Exists(newId) then cur = wsParse(sec.Read(newId))
+            if old <> invalid and (cur = invalid or old.t > cur.t) then sec.Write(newId, raw)
+            sec.Delete(key)
+            moved = moved + 1
+        end if
+    end for
+    if moved > 0 then sec.Flush()
+    return moved
+end function
 
 function wsFlagGet(name as string) as string
     sec = CreateObject("roRegistrySection", "marqueeflags")

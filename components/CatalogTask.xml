@@ -2,7 +2,12 @@
 <component name="CatalogTask" extends="Task">
     <interface>
         <field id="catalog" type="assocarray" alwaysNotify="true"/>
+        <field id="status" type="assocarray" alwaysNotify="true"/>
+        <field id="kick" type="boolean" alwaysNotify="true"/>
     </interface>
     <script type="text/brightscript" uri="pkg:/components/CatalogTask.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/Dlna.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/Library.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/WatchState.brs"/>
     <script type="text/brightscript" uri="pkg:/components/Utils.brs"/>
 </component>

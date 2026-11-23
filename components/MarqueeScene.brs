@@ -1,12 +1,15 @@
 ' MarqueeScene: navigation shell + browse + playback.
 '
 ' View stack model: m.view is one of
-'   "home"    - RowList: Continue Watching / Play Something+genre rows / Shows row
+'   "home"    - RowList: utility row / Continue Watching / Shows / genre rows
 '   "series"  - RowList: one row per season for the chosen show
-'   "season"  - LabelList of episodes
+'   "search"  - RowList of search results
 '   "detail"  - overlay with actions (play/resume/restart/mark)
 '   "player"  - fullscreen Video
-' Back walks m.stack. Home key always returns to home view.
+' Back walks m.stack.
+'
+' The library streams from the media server (see Library.brs); catalog URL
+' fields are paths on m.catalog.root, resolved by artUrl().
 
 sub init()
     m.rows = m.top.findNode("rows")
@@ -30,7 +33,8 @@ sub init()
     m.detailItem = invalid
     m.playingItem = invalid
     m.lastSavedPos = -10
-    m.rowsFocusMemo = {}
+    m.status = { state: "searching", name: "" }
+    m.netLbl = m.top.findNode("netLbl")
     m.kidsMode = wsFlagGet("kidsmode") = "1"
     m.searchRows = m.top.findNode("searchRows")
     m.searchStatus = m.top.findNode("searchStatus")
@@ -54,12 +58,14 @@ sub init()
 
     m.scanner = CreateObject("roSGNode", "CatalogTask")
     m.scanner.observeField("catalog", "onCatalog")
+    m.scanner.observeField("status", "onStatus")
     m.scanner.control = "run"
 end sub
 
 sub applyFonts()
     setFont(m.crumb, "font:MediumSystemFont", 24)
     setFont(m.clockLbl, "font:MediumSystemFont", 24)
+    setFont(m.netLbl, "font:MediumSystemFont", 22)
     setFont(m.detailTitle, "font:LargeBoldSystemFont", 44)
     setFont(m.detailMeta, "font:MediumSystemFont", 26)
     setFont(m.stateLbl, "font:MediumSystemFont", 30)
@@ -99,27 +105,48 @@ end sub
 
 sub onCatalog()
     cat = m.scanner.catalog
-    if cat = invalid then return
-    hadCatalog = m.catalog <> invalid and m.catalog.movies.Count() > 0
+    if cat = invalid or cat.movies = invalid or cat.shows = invalid then return
+    hadCatalog = m.catalog <> invalid
     m.catalog = cat
-    n = cat.movies.Count()
-    print "SCENE: catalog arrived movies="; n; " shows="; cat.shows.Count(); " fromCache="; cat.fromCache
-    if n = 0 and cat.shows.Count() = 0 then
-        if cat.root = "" then
-            m.stateLbl.text = "Tape Machine drive not found"
-            m.hintLbl.text = "Check the USB drive, then relaunch Marquee. The catalog is kept; nothing is lost."
-        else
-            m.stateLbl.text = "Scanning library..."
-        end if
-        m.stateLbl.visible = true
-        return
-    end if
+    print "SCENE: catalog arrived movies="; cat.movies.Count(); " shows="; cat.shows.Count(); " fromCache="; cat.fromCache
     m.stateLbl.visible = false
     m.hintLbl.text = ""
     if m.view = "boot" or m.view = "home" then
         showHome(not hadCatalog)
     end if
     ' other views keep their context; new catalog applies next navigation
+    updateNetState()
+end sub
+
+sub onStatus()
+    st = m.scanner.status
+    if st = invalid or st.state = invalid then return
+    m.status = st
+    updateNetState()
+end sub
+
+' An unreachable library never empties the screen: with a catalog it is a
+' note in the header and everything cached stays browsable; with none yet it
+' is the whole message.
+sub updateNetState()
+    offline = m.status.state = "offline"
+    if m.catalog = invalid then
+        if offline then
+            m.stateLbl.text = "Can't reach the iMac's library"
+            m.hintLbl.text = "Marquee keeps trying. Check that the iMac is on and its media server is running."
+        else
+            m.stateLbl.text = "Looking for the iMac's library..."
+            m.hintLbl.text = ""
+        end if
+        if m.view = "boot" then m.stateLbl.visible = true
+        m.netLbl.text = ""
+        return
+    end if
+    if offline then
+        m.netLbl.text = "Can't reach the iMac's library"
+    else
+        m.netLbl.text = ""
+    end if
 end sub
 
 ' ---------- kids profile ----------
@@ -173,41 +200,40 @@ function cellNode(title as string, posterUri as string, pct as integer, payload 
     return n
 end function
 
+' Catalog URL fields are paths on the media server; "" stays "".
+function artUrl(path as string) as string
+    if path = "" then return ""
+    if LCase(Left(path, 4)) = "http" then return path
+    return m.catalog.root + path
+end function
+
+function firstOf(a as string, b as string) as string
+    if a <> "" then return a
+    return b
+end function
+
 function movieCell(mv as object, ws as object) as object
     pct = progressFor(ws, mv.id)
-    poster = m.catalog.root + mv.dir + "/poster.jpg"
-    label = mv.title
-    if mv.year > 0 then label = label + " (" + mv.year.toStr() + ")"
-    return cellNode(label, poster, pct, { kind: "movie", id: mv.id })
+    poster = artUrl(firstOf(mv.poster, mv.fanart))
+    return cellNode(titleFor(mv), poster, pct, { kind: "movie", id: mv.id })
 end function
 
 function showCell(sh as object) as object
-    poster = m.catalog.root + sh.dir + "/poster.jpg"
-    return cellNode(sh.title, poster, 0, { kind: "show", id: sh.id })
+    return cellNode(sh.title, showPosterUri(sh), 0, { kind: "show", id: sh.id })
 end function
 
+function showPosterUri(sh as object) as string
+    return artUrl(firstOf(sh.poster, sh.fanart))
+end function
+
+' Episode art: the episode's own .jpg, then the show's fanart, then its poster.
 function epThumbUri(sh as object, ep as object) as string
-    if ep.th = 1 then
-        f = ep.file
-        dot = 0
-        for i = Len(f) to 1 step -1
-            if Mid(f, i, 1) = "." then
-                dot = i
-                exit for
-            end if
-        end for
-        if dot > 1 then return m.catalog.root + sh.dir + "/" + Left(f, dot - 1) + ".jpg"
-    end if
-    if sh.fanart then return m.catalog.root + sh.dir + "/fanart.jpg"
-    return m.catalog.root + sh.dir + "/poster.jpg"
+    return artUrl(firstOf(ep.thumb, firstOf(sh.fanart, sh.poster)))
 end function
 
 function movieWideCell(mv as object, ws as object) as object
-    art = m.catalog.root + mv.dir + "/poster.jpg"
-    if mv.fanart then art = m.catalog.root + mv.dir + "/fanart.jpg"
-    label = mv.title
-    if mv.year > 0 then label = label + " (" + mv.year.toStr() + ")"
-    n = cellNode(label, art, progressFor(ws, mv.id), { kind: "movie", id: mv.id })
+    art = artUrl(firstOf(mv.fanart, mv.poster))
+    n = cellNode(titleFor(mv), art, progressFor(ws, mv.id), { kind: "movie", id: mv.id })
     n.wide = true
     return n
 end function
@@ -354,7 +380,7 @@ sub showSeries(sh as object, resetFocus as boolean)
     m.currentShow = sh
     m.crumb.text = sh.title
     hideAll()
-    m.backdrop.uri = m.catalog.root + sh.dir + "/fanart.jpg"
+    m.backdrop.uri = artUrl(sh.fanart)
     ws = wsLoadAll()
     content = CreateObject("roSGNode", "ContentNode")
     for each season in sh.seasons
@@ -472,25 +498,41 @@ end sub
 sub openMovie(id as string)
     mv = findMovie(id)
     if mv = invalid then return
-    meta = mv.genre
-    if mv.year > 0 then meta = mv.year.toStr() + "  ·  " + meta
-    if mv.srt <> "" then meta = meta + "  ·  subtitles"
     pushView()
-    srtUri = ""
-    if mv.srt <> "" then srtUri = m.catalog.root + mv.dir + "/" + mv.srt
-    showDetail({
-        kind: "movie", id: mv.id,
-        title: titleFor(mv),
-        meta: meta,
-        posterUri: m.catalog.root + mv.dir + "/poster.jpg",
-        videoUri: m.catalog.root + mv.dir + "/" + mv.file,
-        srtUri: srtUri
-    })
+    showDetail(movieItem(mv))
 end sub
 
 function titleFor(mv as object) as string
     if mv.year > 0 then return mv.title + " (" + mv.year.toStr() + ")"
     return mv.title
+end function
+
+' Detail / playback item: { kind, id, title, meta, posterUri, videoUri, fmt, srtUri }
+function movieItem(mv as object) as object
+    meta = mv.genre
+    if mv.year > 0 then meta = mv.year.toStr() + "  ·  " + meta
+    if mv.srt <> "" then meta = meta + "  ·  subtitles"
+    return {
+        kind: "movie", id: mv.id,
+        title: titleFor(mv),
+        meta: meta,
+        posterUri: artUrl(firstOf(mv.poster, mv.fanart)),
+        videoUri: artUrl(mv.video), fmt: mv.fmt,
+        srtUri: artUrl(mv.srt)
+    }
+end function
+
+function episodeItem(sh as object, season as object, ep as object) as object
+    meta = sh.title + "  ·  Season " + season.n.toStr() + "  ·  Episode " + ep.e.toStr()
+    if ep.srt <> "" then meta = meta + "  ·  subtitles"
+    return {
+        kind: "episode", id: ep.id,
+        title: ep.title,
+        meta: meta,
+        posterUri: showPosterUri(sh),
+        videoUri: artUrl(ep.video), fmt: ep.fmt,
+        srtUri: artUrl(ep.srt)
+    }
 end function
 
 sub openEpisode(showId as string, epId as string)
@@ -499,36 +541,13 @@ sub openEpisode(showId as string, epId as string)
     for each season in sh.seasons
         for each ep in season.eps
             if ep.id = epId then
-                meta = sh.title + "  ·  Season " + season.n.toStr() + "  ·  Episode " + ep.e.toStr()
-                if ep.srt <> "" then meta = meta + "  ·  subtitles"
                 pushView()
-                srtUri = ""
-                if ep.srt <> "" then srtUri = m.catalog.root + sh.dir + "/" + seasonPathOf(ep.file) + ep.srt
-                showDetail({
-                    kind: "episode", id: ep.id,
-                    title: ep.title,
-                    meta: meta,
-                    posterUri: m.catalog.root + sh.dir + "/poster.jpg",
-                    videoUri: m.catalog.root + sh.dir + "/" + ep.file,
-                    srtUri: srtUri
-                })
+                showDetail(episodeItem(sh, season, ep))
                 return
             end if
         end for
     end for
 end sub
-
-function seasonPathOf(epFile as string) as string
-    slash = 0
-    for i = Len(epFile) to 1 step -1
-        if Mid(epFile, i, 1) = "/" then
-            slash = i
-            exit for
-        end if
-    end for
-    if slash = 0 then return ""
-    return Left(epFile, slash)
-end function
 
 sub playSomething()
     ' Movie-only by contract. Prefer unwatched.
@@ -541,17 +560,8 @@ sub playSomething()
     if pool.Count() = 0 then return
     pick = pool[Rnd(pool.Count()) - 1]
     print "SCENE: play something -> "; pick.title
-    srtUri = ""
-    if pick.srt <> "" then srtUri = m.catalog.root + pick.dir + "/" + pick.srt
     pushView()
-    startPlayback({
-        kind: "movie", id: pick.id,
-        title: titleFor(pick),
-        meta: pick.genre,
-        posterUri: m.catalog.root + pick.dir + "/poster.jpg",
-        videoUri: m.catalog.root + pick.dir + "/" + pick.file,
-        srtUri: srtUri
-    }, 0)
+    startPlayback(movieItem(pick), 0)
 end sub
 
 ' ---------- search ----------
@@ -686,18 +696,16 @@ sub startPlayback(item as object, resumeAt as integer)
     c = CreateObject("roSGNode", "ContentNode")
     c.title = item.title
     c.url = item.videoUri
-    if Right(LCase(item.videoUri), 4) = ".mkv" then
-        c.streamformat = "mkv"
-    else
-        c.streamformat = "mp4"
-    end if
+    c.streamformat = item.fmt
     if item.srtUri <> "" then
         c.AddFields({ SubtitleTracks: [{ Language: "en", Description: "English", TrackName: item.srtUri }] })
     end if
+    ' Resume through the content's start position: the player opens the
+    ' stream at that point instead of seeking after it has started buffering.
+    if resumeAt > 0 then c.PlayStart = resumeAt
     m.player.content = c
     m.player.visible = true
     m.player.SetFocus(true)
-    if resumeAt > 0 then m.player.seek = resumeAt
     m.player.control = "play"
     print "SCENE: play "; item.videoUri; " resume="; resumeAt
 end sub
@@ -706,14 +714,21 @@ sub onPlayerState()
     st = m.player.state
     print "SCENE: player state="; st
     if st = "error" then
-        print "SCENE: player errorCode="; m.player.errorCode; " msg="; m.player.errorMsg
+        code = m.player.errorCode
+        print "SCENE: player errorCode="; code; " msg="; m.player.errorMsg
         stopPlayback(false)
-        m.stateLbl.text = "This file would not play (codec not supported by the TV)."
+        ' 0 network, -1 HTTP, -2 timeout: the server, not the file
+        if code = 0 or code = -1 or code = -2 then
+            m.stateLbl.text = "Can't reach the iMac's library right now. Marquee is looking for it again."
+            m.scanner.kick = true
+        else
+            m.stateLbl.text = "This file would not play (codec not supported by the TV)."
+        end if
         m.stateLbl.visible = true
     else if st = "finished" then
         if m.playingItem <> invalid then
             wsStore(m.playingItem.id, 0, 1, 1)
-            wsPrune(400)
+            wsPrune(wsBudget())
         end if
         if m.autoNext <> invalid then
             nxt = m.autoNext
@@ -754,16 +769,10 @@ function nextEpisodeAfter(epId as string) as dynamic
         for each season in sh.seasons
             for each ep in season.eps
                 if prev then
-                    srtUri = ""
-                    if ep.srt <> "" then srtUri = m.catalog.root + sh.dir + "/" + seasonPathOf(ep.file) + ep.srt
-                    return {
-                        kind: "episode", id: ep.id,
-                        title: sh.title + "  S" + season.n.toStr() + "E" + ep.e.toStr() + "  " + ep.title,
-                        meta: "",
-                        posterUri: m.catalog.root + sh.dir + "/poster.jpg",
-                        videoUri: m.catalog.root + sh.dir + "/" + ep.file,
-                        srtUri: srtUri
-                    }
+                    item = episodeItem(sh, season, ep)
+                    item.title = sh.title + "  S" + season.n.toStr() + "E" + ep.e.toStr() + "  " + ep.title
+                    item.meta = ""
+                    return item
                 end if
                 if ep.id = epId then prev = true
             end for
