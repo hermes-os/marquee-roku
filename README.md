@@ -98,7 +98,9 @@ thumbnails.
    proxy that overlaps pages, caps them, stalls, dies or hangs), XML escaping
    both ways, layout to catalog, sidecars, identity, server choice, cold
    start and publish-on-change, USB watch-state migration, the registry
-   budget, and `tools/link-subtitles.sh`.
+   budget, and `tools/link-subtitles.sh`. Last, the zip `tools/rokudev.py`
+   sideloads boots in brs-cli's SceneGraph simulator, finds the servers,
+   publishes, and plays an episode picked with remote keys over ECP.
 
 The tests multicast SSDP and run media servers, so the gate runs pytest in a
 private user+network namespace (`unshare -rn`); nothing reaches the real
