@@ -13,6 +13,16 @@
 
 sub harnessGo()
     m.top.unobserveField("go")
+    ' No library: the scene's tasks stop before they find a server (the
+    ' test's network may have the fixture servers up).
+    for each task in [m.scanner, m.libTask, m.metaTask]
+        task.unobserveField("catalog")
+        task.unobserveField("status")
+        task.unobserveField("lib")
+        task.unobserveField("response")
+        task.unobserveField("version")
+        task.control = "stop"
+    end for
     m.h = { ms: 0, timerDue: -1, pickDue: -1, steps: 0, seeks: 0, lastSeek: -1 }
     m.uptime = { t: 1000000, TotalMilliseconds: function() as dynamic
             return m.t

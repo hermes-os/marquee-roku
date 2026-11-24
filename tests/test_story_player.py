@@ -80,7 +80,8 @@ def lower_keys(v):
 def run_scenario(harness, name: str) -> dict:
     # A runaway harness dies of its own heap limit, not of the machine's.
     env = dict(os.environ, NODE_OPTIONS="--max-old-space-size=1536")
-    proc = subprocess.run([BRS_CLI, "-c", "0", "-k", f"scenario={name}", harness["pkg"]], env=env,
+    # its own empty network: the scene's tasks find no server either way
+    proc = subprocess.run(["unshare", "--net", BRS_CLI, "-c", "0", "-k", f"scenario={name}", harness["pkg"]], env=env,
                           capture_output=True, text=True, timeout=900, cwd=os.path.dirname(harness["pkg"]))
     out = proc.stdout + proc.stderr
     for line in out.splitlines():
