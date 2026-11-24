@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In the player, Up on the open controls opens the audio and subtitle menu.
+  On a Roku TV the system takes the * key during playback for its own picture
+  menu, so the menu could not be reached there.
 - Down from the last button on a details page (Resume, Play, Mark watched)
   reaches More Like This, and Down from a show page's buttons reaches its
   rows. Before, the button list wrapped back to its first button, so More

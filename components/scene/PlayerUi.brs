@@ -1,7 +1,8 @@
 ' The player, with the desktop's rules: Left back 10 s and Right forward 30 s,
 ' a hold over half a second scrubs, rewind and fast-forward latch a scrub that
 ' OK or Play lands; Back closes a menu, then the next-episode card, then the
-' controls, then leaves; the options key (*) opens audio and subtitles. An
+' controls, then leaves; Up on the open controls (or * where the system
+' leaves it to the channel) opens audio and subtitles. An
 ' episode with a next one gets a Next Episode control and, from ten minutes
 ' long, the next-episode card before its end; "Still watching?" asks after
 ' three auto-played episodes and 90 minutes with no key press.
@@ -599,6 +600,12 @@ function playerKey(key as string, press as boolean) as boolean
         return true
     end if
     if key = "up" then
+        ' On a Roku TV the system takes * during playback for its own
+        ' picture menu, so Up on the open controls is the way in there.
+        if m.hud.visible and not m.hudNextFocused then
+            openTrackMenu()
+            return true
+        end if
         m.hudNextFocused = false
         setNextHighlight()
         showHud()
