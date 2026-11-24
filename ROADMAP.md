@@ -20,6 +20,12 @@ Decided (Hermes, 2026-11-22):
 - The Roku channel gets the features of the Marquee desktop app (the Linux
   v3 app, `hermes/marquee`).
 
+- Interactive films (Hermes, 2026-11-23): Black Mirror: Bandersnatch plays as
+  a choose-your-path film, the way Netflix runs it, on the TV and in the
+  desktop app. The library holds the 5:12:14 all-segments cut; the fan-made
+  Netflix segment and choice map (MIT, mohetios/BandersnatchInteractive)
+  drives the choices.
+
 Suggested (Foreman; open until Hermes decides):
 
 - Profiles as on the desktop (each person keeps their own watch history, a
