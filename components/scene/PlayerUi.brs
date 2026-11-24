@@ -5,7 +5,9 @@
 ' leaves it to the channel) opens audio and subtitles. An
 ' episode with a next one gets a Next Episode control and, from ten minutes
 ' long, the next-episode card before its end; "Still watching?" asks after
-' three auto-played episodes and 90 minutes with no key press.
+' three auto-played episodes and 90 minutes with no key press. An
+' interactive film (StoryUi.brs) shows its choices over the film and keeps
+' the controls to the segment playing.
 
 sub initPlayer()
     m.playerLayer = m.top.findNode("playerLayer")
@@ -34,6 +36,7 @@ sub initPlayer()
 
     m.player.observeField("state", "onPlayerState")
     m.player.observeField("position", "onPlayerPosition")
+    m.player.observeField("duration", "onPlayerDuration")
     m.trackMenu.observeField("itemSelected", "onTrackSelected")
 
     m.hudTimer = CreateObject("roSGNode", "Timer")
@@ -53,6 +56,7 @@ sub initPlayer()
     m.hudNextFocused = false
     m.lastSavedPos = -10
     m.trackEntries = []
+    initStory()
 end sub
 
 sub applyPlayerFonts()
@@ -118,6 +122,7 @@ sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
         m.hudSub.text = subText
     end if
     if item.sub <> "" then c.SubtitleTracks = [{ Language: "eng", Description: "English", TrackName: item.sub }]
+    isStory = storyPrepare(item, resumeAt)
     m.player.content = c
     m.playerLayer.visible = true
     m.hudNextBg.visible = m.playing.next <> invalid
@@ -126,7 +131,11 @@ sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
     m.player.control = "play"
     ' A seek, not PlayStart: PlayStart would stop the viewer rewinding past
     ' the resume point.
-    if resumeAt > 0 then m.player.seek = resumeAt
+    if isStory then
+        storyBegin()
+    else if resumeAt > 0 then
+        m.player.seek = resumeAt
+    end if
     m.playerKeys.SetFocus(true)
     m.hudState.text = "Opening video..."
     m.hudState.visible = true
@@ -137,6 +146,11 @@ end sub
 ' Records where the film got to (a stop before 120 s keeps an older point).
 sub recordPosition()
     if m.playing = invalid then return
+    if m.story <> invalid then
+        ' A story saves its own place; one not yet known saves nothing.
+        storySaveNow(true)
+        return
+    end if
     playPos = Int(m.player.position)
     dur = Int(m.player.duration)
     if wsRecord(m.ws, m.playing.item.id, playPos, dur, nowSecs()) then saveWatch(true)
@@ -144,6 +158,7 @@ end sub
 
 sub endPlaybackSession()
     if m.playing <> invalid then recordPosition()
+    storyEndSession()
     m.scrubTimer.control = "stop"
     m.hudTimer.control = "stop"
     m.player.control = "stop"
@@ -185,6 +200,7 @@ end sub
 sub onPlayerState()
     st = m.player.state
     if m.playing = invalid then return
+    if st <> "playing" then m.storyTimer.control = "stop"
     if st = "playing" then
         m.hudState.visible = false
         m.scrub.paused = false
@@ -221,6 +237,11 @@ function playerErrorIsNetwork(code as dynamic, info as dynamic) as boolean
 end function
 
 sub onEnded()
+    if m.story <> invalid then
+        ' The master's last frame: the end of the film.
+        storyFilmEnd()
+        return
+    end if
     item = m.playing.item
     dur = Int(m.player.duration)
     wsFinished(m.ws, item.id, dur, nowSecs())
@@ -242,6 +263,15 @@ end sub
 
 sub onPlayerPosition()
     if m.playing = invalid then return
+    if m.story <> invalid then
+        storyOnPosition()
+        if m.playing = invalid or m.story = invalid then return
+        m.scrub.position = clockPos()
+        m.scrub.duration = clockDur()
+        if m.player.position > 0 then m.hudState.visible = false
+        if m.hud.visible and not m.scrub.scrubbing then drawProgress(clockPos(), clockDur())
+        return
+    end if
     playPos = m.player.position
     dur = m.player.duration
     m.scrub.position = playPos
@@ -271,8 +301,9 @@ end sub
 ' ---------- the controls ----------
 
 sub showHud()
+    if storyChoiceShown() then return
     m.hud.visible = true
-    drawProgress(m.player.position, m.player.duration)
+    drawProgress(clockPos(), clockDur())
     m.hudTimer.control = "stop"
     m.hudTimer.control = "start"
 end sub
@@ -313,6 +344,10 @@ sub togglePause()
 end sub
 
 sub seekTo(target as double)
+    if m.story <> invalid then
+        if storyActive() then storySeekView(target)
+        return
+    end if
     dur = m.player.duration
     if target < 0 then target = 0
     if dur > 0 and target > dur - 1 then target = dur - 1
@@ -328,13 +363,13 @@ sub applyScrubAction(a as dynamic)
     if a.kind = "begin" then
         if m.player.state = "playing" then m.player.control = "pause"
         m.hudScrub.visible = true
-        drawProgress(a.target, m.player.duration)
+        drawProgress(a.target, clockDur())
     else if a.kind = "preview" then
-        drawProgress(a.target, m.player.duration)
+        drawProgress(a.target, clockDur())
     else if a.kind = "skip" then
         ' a tap, not a hold: nothing left for the scrub timer to poll
         m.scrubTimer.control = "stop"
-        seekTo(m.player.position + a.by)
+        seekTo(clockPos() + a.by)
     else if a.kind = "seek" then
         m.scrubTimer.control = "stop"
         m.hudScrub.visible = false
@@ -526,6 +561,10 @@ function playerKey(key as string, press as boolean) as boolean
         return true
     end if
 
+    ' The choices of an interactive film take the arrows and OK while they
+    ' show.
+    if storyChoiceShown() and storyKey(key) then return true
+
     if m.nextCardNode.visible then
         ' The card takes the keys while it is up, so a press acts on it alone.
         if key = "left" or key = "right" then
@@ -577,7 +616,7 @@ function playerKey(key as string, press as boolean) as boolean
         return true
     end if
     if key = "replay" then
-        seekTo(m.player.position - 10)
+        seekTo(clockPos() - 10)
         showHud()
         return true
     end if

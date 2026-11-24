@@ -35,7 +35,7 @@ import xml.etree.ElementTree as ET
 TV = os.environ.get("ROKU_IP", "192.168.1.50")
 PASS_FILE = os.path.expanduser("~/.hermes/profiles/cal/state/roku-dev.pass")
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PKG_ENTRIES = ["manifest", "source", "components", "images"]
+PKG_ENTRIES = ["manifest", "source", "components", "images", "data"]
 
 
 def passwd() -> str:

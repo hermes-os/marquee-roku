@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Black Mirror: Bandersnatch plays as a choose-your-path film, the way
+  Netflix runs it. The library's 5:12:14 all-segments master (known by its
+  title, year and length; the 93-minute cut and every other film play as
+  before) shows each choice point's choices over the film with a countdown:
+  Left and Right move, OK picks, and the default stands when time runs out.
+  The film jumps to the segments the choice leads to, the story remembers
+  earlier choices, endings offer "go back" and the credits, and the phone's
+  code can be entered. Leaving, pausing or switching profiles keeps each
+  profile's story; Play comes back at the same segment, and the details page
+  has "Continue the story" and "Start over". Progress counts against the
+  film's 90 minutes, and an ending's credits mark it watched.
 - In the player, Up on the open controls opens the audio and subtitle menu.
   On a Roku TV the system takes the * key during playback for its own picture
   menu, so the menu could not be reached there.

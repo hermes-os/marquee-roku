@@ -189,7 +189,7 @@ sub onDeleteButton()
     m.profileDialog = invalid
     if not doIt then return
     wasActive = m.profile <> invalid and m.profile.id = m.deleteId
-    profDelete(m.profStore, m.watchStore, m.profiles, m.deleteId)
+    if profDelete(m.profStore, m.watchStore, m.profiles, m.deleteId) then storyForget(m.storyStore, m.deleteId)
     if wasActive then
         m.profile = invalid
         m.ws = {}

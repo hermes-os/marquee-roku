@@ -69,6 +69,53 @@ The screens:
   the path-free ids (from the USB build's catalog cache, then from every
   scan) before it publishes a catalog, and the scene then moves it into the
   first adult profile. A TV left in Kids mode starts on the Kids profile.
+- Black Mirror: Bandersnatch plays as a choose-your-path film, the way
+  Netflix runs it (below).
+
+## Interactive films: Bandersnatch
+
+The library holds Netflix's all-segments master of Black Mirror:
+Bandersnatch (5:12:14, every segment of every path in one file). The channel
+plays it from a map of the segments and choices, `data/bandersnatch.json`.
+
+- Which film: a movie titled "Black Mirror Bandersnatch" (or "Black Mirror:
+  Bandersnatch", or "Bandersnatch") from 2018 whose file is 18,734 s long,
+  give or take 10 s. The length is the Video node's, so it is known a moment
+  after the file opens; until then the film plays from where its story was
+  left. The 93-minute single-path cut, and every other film, plays as a
+  normal film.
+- The choices show over the film from each choice point's display time to
+  its hide time (6.7 to 44 s), with a bar that runs down. Left and Right move
+  between them, OK picks; when the bar runs out the default stands. Most
+  picks wait for the end of their segment; a pick on an ending's screen ("go
+  back", "exit to credits") goes at once. The phone's code takes five digits
+  from a row of 0 to 9.
+- The story keeps Netflix's state (the `p_*` variables): the choices and the
+  segments a segment group picks follow from it, as on Netflix. The engine
+  (`components/lib/Story.brs`) follows the reference web player of the map's
+  project; `tools/story_reference.js` runs that player under node, and the
+  paths the rule tests pin are the ones it plays.
+- At the end of a segment the master plays on when the next segment follows
+  on it; otherwise the channel seeks there with `seekMode` "accurate", half a
+  frame past the segment's start (all segments start on a 25 fps frame), a
+  few frames before the segment's end, the picture black and the sound off
+  until the new segment plays. Position reports come ten times a second and
+  a timer makes the move between them.
+- Left and Right seek inside the segment only, never past a choice point or
+  a change of state; the controls show the segment's own time.
+- Leaving, pausing, every segment and every 30 s save the story per profile
+  (registry section `mq-story`, under 100 bytes each); Play comes back at
+  that segment (at the start of the choice point, if it was left during
+  one). The details page offers "Continue the story" and "Start over".
+  Progress counts the time watched against 90 minutes; an ending's credits
+  mark the film watched and forget the story, as Netflix does, and the
+  credits' exit closes the player.
+
+The map comes from github.com/mohetios/BandersnatchInteractive (MIT,
+Copyright (c) 2019 Ali Zemani; `data/LICENSE.BandersnatchInteractive`).
+`python3 tools/gen_story_map.py <checkout>` rebuilds it from that project's
+`SegmentMap.js`, `bandersnatch.js` and `en.js`. minidlna serves media files
+only, so the map ships inside the channel.
 
 ## Code layout
 
@@ -76,7 +123,8 @@ The screens:
   SceneGraph in them: text and browse order, content policy, the title
   library (`Titles.brs`), watch state, rows, taste, similarity, hero, search,
   player rules, the TMDB matcher, profiles, the USB-era state
-  (`Legacy.brs`). `CatalogUrls.brs` is the one place catalog paths become
+  (`Legacy.brs`), the interactive film's story engine (`Story.brs`).
+  `CatalogUrls.brs` is the one place catalog paths become
   URLs. Clock, registry and network come in as arguments, so the rules run
   under brs-cli in tests.
 - `components/CatalogTask` with `Dlna.brs` and `Library.brs` finds the
@@ -86,7 +134,9 @@ The screens:
   progress save rebuilds nothing. `components/MetadataTask` fetches TMDB
   facts one title at a time and caches them.
 - `components/scene/` holds the screens: `Scene.brs` (shell, view stack,
-  remote), `Browse.brs`, `Details.brs`, `PlayerUi.brs`, `ProfilesUi.brs`.
+  remote), `Browse.brs`, `Details.brs`, `PlayerUi.brs`, `ProfilesUi.brs`,
+  `StoryUi.brs` (an interactive film in the player).
+- `data/` holds the story map the channel ships.
 
 ## TMDB key
 
@@ -135,7 +185,10 @@ thumbnails.
    over `components/lib` under `brs-cli`: every threshold of the player,
    watch, policy, row, hero, search, TMDB and profile rules is pinned through
    an injected clock, and the row rules run over a generated library of 650
-   movies and 1,200 episodes. The channel's own catalog code
+   movies and 1,200 episodes. The story engine plays the shipped map: the
+   all-defaults path from 1A and six hand-picked paths give the segments and
+   endings the reference player gives, choices gated by the story's state,
+   seeking, saving and resuming. The channel's own catalog code
    (`components/Dlna.brs`, `Library.brs`, `CatalogTask.brs`, with
    `components/lib`) runs under `brs-cli`
    (brs-node) against real minidlna servers serving generated fixture
@@ -148,6 +201,13 @@ thumbnails.
    `tools/rokudev.py` sideloads boots in brs-cli's SceneGraph simulator,
    finds the servers, publishes, and plays an episode picked with remote keys
    over ECP (profile picker, Home, TV Shows, the show page, Start Watching).
+   `test_story_player.py` runs the channel's scene code (a scene built from
+   `MarqueeScene.xml` plus `tests/brs/story/StoryHarness.brs`) with a fake
+   film clock on the Video node: Bandersnatch from 1A to the credits on
+   every default with no frame of a wrong segment, picks with the remote,
+   leaving, a pause, another profile and resuming, the phone's code, an
+   ending's immediate jump, seeking, and the cut and other films playing as
+   normal films.
 
 The tests multicast SSDP and run media servers, so the gate runs pytest in a
 private user+network namespace (`unshare -rn`); nothing reaches the real

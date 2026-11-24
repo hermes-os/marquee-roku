@@ -167,7 +167,11 @@ sub buildDetailActions(item as object)
     actions = CreateObject("roSGNode", "ContentNode")
     m.detailActionIds = []
     resume = wsResumeAt(m.ws, item.id)
-    if resume > 0 then
+    if storySavedOf(item) <> invalid then
+        ' An interactive film goes on from its story's segment and choices.
+        addAction(actions, "Continue the story", "resume")
+        addAction(actions, "Start over", "restart")
+    else if resume > 0 then
         addAction(actions, "Resume from " + fmtTime(resume), "resume")
         addAction(actions, "Play from the beginning", "restart")
     else
@@ -199,7 +203,7 @@ sub onDetailAction()
         pushView()
         startPlayback(item, m.detailResume, false)
     else if act = "play" or act = "restart" then
-        if act = "restart" then wsRestart(m.ws, item.id)
+        if act = "restart" then storyStartOver(item)
         pushView()
         startPlayback(item, 0, false)
     else if act = "watch" then
