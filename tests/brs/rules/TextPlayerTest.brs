@@ -74,7 +74,8 @@ function suite_player() as object
         ["Still watching after 3 auto-plays and 90 idle minutes", tPlayerStill],
         ["a tap steps 10 back and 30 forward", tPlayerTap],
         ["a hold over half a second scrubs", tPlayerHold],
-        ["rewind and fast-forward latch a scrub", tPlayerLatch]
+        ["rewind and fast-forward latch a scrub", tPlayerLatch],
+        ["track names lose Roku's #uniq: prefix and index", tPlayerTrackLabel]
     ]
 end function
 
@@ -192,4 +193,12 @@ sub tPlayerLatch(t as object)
     a = scrubCommit(s)
     tEq(t, a.to, 670, "OK lands it")
     tEq(t, scrubCommit(s), invalid, "nothing to land after")
+end sub
+
+sub tPlayerTrackLabel(t as object)
+    tEq(t, trackLabel("#uniq:AC3 5.1(1)"), "AC3 5.1", "prefix and index")
+    tEq(t, trackLabel("#uniq:Commentary(2)"), "Commentary", "a titled track")
+    tEq(t, trackLabel("English"), "English", "a plain name")
+    tEq(t, trackLabel("Dolby (Stereo)"), "Dolby (Stereo)", "brackets that are not an index")
+    tEq(t, trackLabel(invalid), "", "no name")
 end sub

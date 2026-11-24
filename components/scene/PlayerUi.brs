@@ -436,8 +436,8 @@ sub openTrackMenu()
     current = m.player.currentAudioTrack
     if audio <> invalid then
         for each tr in audio
-            name = tr.Name
-            if name = invalid or name = "" then name = tr.Language
+            name = trackLabel(tr.Name)
+            if name = "" then name = trackLabel(tr.Language)
             if name = invalid or name = "" then name = "Track " + (m.trackEntries.Count() + 1).toStr()
             mark = "   "
             if tr.Track = current then mark = "✓ "
@@ -453,8 +453,8 @@ sub openTrackMenu()
         n = 0
         for each tr in subs
             n = n + 1
-            name = tr.Description
-            if name = invalid or name = "" then name = tr.Language
+            name = trackLabel(tr.Description)
+            if name = "" then name = trackLabel(tr.Language)
             if name = invalid or name = "" then name = "Track " + n.toStr()
             mark = "   "
             if captionsOn and tr.TrackName = m.player.subtitleTrack then mark = "✓ "

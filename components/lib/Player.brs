@@ -218,3 +218,14 @@ function scrubCommit(s as object) as dynamic
     scrubEnd(s)
     return { kind: "seek", to: landing, resume: resume }
 end function
+
+' A track name as the menu shows it. Roku names container tracks like
+' "#uniq:AC3 5.1(1)"; the prefix and the index suffix mean nothing to a viewer.
+function trackLabel(name as dynamic) as string
+    if name = invalid then return ""
+    s = name.toStr().Trim()
+    if Left(s, 6) = "#uniq:" then s = Mid(s, 7)
+    r = CreateObject("roRegex", "\(\d+\)$", "")
+    s = r.ReplaceAll(s, "").Trim()
+    return s
+end function
