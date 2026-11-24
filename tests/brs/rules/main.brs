@@ -8,7 +8,8 @@ sub main()
         ["library", suite_library()],
         ["search", suite_search()],
         ["tmdb", suite_tmdb()],
-        ["profiles", suite_profiles()]
+        ["profiles", suite_profiles()],
+        ["story", suite_story()]
     ]
     t = tNew()
     total = 0
