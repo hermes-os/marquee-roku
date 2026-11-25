@@ -169,6 +169,14 @@ def test_the_single_path_cut_plays_as_a_film(harness):
     assert not r["savedstory"]
 
 
+def test_the_cut_ignores_a_saved_story(harness):
+    r = run_scenario(harness, "cut-with-a-story")
+    assert not r["story"]
+    assert r["seekto"] == 0, "the story's seek undone: the cut plays from its start"
+    assert not r["covered"] and not r["muted"]
+    assert r["storykept"], "the master's story waits for the master"
+
+
 def test_other_films_are_untouched(harness):
     r = run_scenario(harness, "other-film")
     assert not r["story"]

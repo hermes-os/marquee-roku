@@ -174,8 +174,11 @@ sub onPlayerDuration()
     else
         print "SCENE: not the interactive master, length "; d
         fallback = s.fallback
+        sought = s.startMs > 0
         storyEndSession()
-        if fallback > 0 then m.player.seek = fallback
+        ' From its own resume point, and from its start when the story had
+        ' already sought into it.
+        if fallback > 0 or sought then m.player.seek = fallback
     end if
 end sub
 

@@ -46,6 +46,8 @@ sub harnessGo()
         out = hPickLeaveResume(item)
     else if scenario = "not-the-master" then
         out = hNotTheMaster(item)
+    else if scenario = "cut-with-a-story" then
+        out = hCutWithAStory(item)
     else if scenario = "code" then
         out = hCode(item)
     else if scenario = "ending-now" then
@@ -332,6 +334,21 @@ function hNotTheMaster(item as object) as object
     hKey("back")
     if m.playing <> invalid then hKey("back")
     out.savedStory = storyLoadSaved(m.storyStore, "a") <> invalid
+    return out
+end function
+
+'' The single-path cut while the profile has a story of the master saved (the
+' file swapped under the same item): the story's seek is undone, the cut plays
+' from its start, and the master's story stays for the master.
+function hCutWithAStory(item as object) as object
+    hSaveAt("1D")
+    m.h.seeks = 0
+    hOpen(item, 0, 5580)
+    out = { story: m.story <> invalid, seekTo: m.h.lastSeek, covered: m.storyCover.visible, muted: m.player.mute }
+    hPlayFor(20000, invalid, invalid)
+    hKey("back")
+    if m.playing <> invalid then hKey("back")
+    out.storyKept = storyLoadSaved(m.storyStore, "a") <> invalid
     return out
 end function
 
