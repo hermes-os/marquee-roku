@@ -183,6 +183,9 @@ sub onRowItemFocused()
     if m.view <> "home" and m.view <> "movies" and m.view <> "shows" and m.view <> "search" then return
     f = m.rows.rowItemFocused
     if f = invalid or f.Count() < 2 then return
+    ' Where the remote rests, for the console (and the end-to-end test, which
+    ' presses the next key once the last one has landed).
+    print "SCENE: focus " + m.view + " " + f[0].toStr() + " " + f[1].toStr()
     row = m.rows.content.GetChild(f[0])
     if row = invalid then return
     cell = row.GetChild(f[1])
