@@ -32,9 +32,11 @@
 ' ---------- the map ----------
 
 function storyMapLoad(path as string) as dynamic
-    fs = CreateObject("roFileSystem")
-    if not fs.Exists(path) then return invalid
-    map = ParseJson(ReadAsciiFile(path))
+    ' The scene's render thread may not create roFileSystem; a missing file
+    ' reads as "", which ParseJson turns into invalid.
+    text = ReadAsciiFile(path)
+    if text = "" then return invalid
+    map = ParseJson(text)
     if map = invalid or map.segs = invalid or map.moments = invalid then return invalid
     return map
 end function

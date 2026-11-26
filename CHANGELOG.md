@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opening Black Mirror: Bandersnatch no longer freezes the channel. Its
+  story map was read with roFileSystem on the scene's render thread, where
+  Roku refuses that component and stops the channel in the debugger.
 - Black Mirror: Bandersnatch plays as a choose-your-path film, the way
   Netflix runs it. The library's 5:12:14 all-segments master (known by its
   title, year and length; the 93-minute cut and every other film play as
