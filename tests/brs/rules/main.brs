@@ -9,7 +9,9 @@ sub main()
         ["search", suite_search()],
         ["tmdb", suite_tmdb()],
         ["profiles", suite_profiles()],
-        ["story", suite_story()]
+        ["story", suite_story()],
+        ["settings", suite_settings()],
+        ["remote", suite_remote()]
     ]
     t = tNew()
     total = 0

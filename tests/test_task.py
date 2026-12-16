@@ -42,7 +42,7 @@ def test_first_launch_picks_the_larger_library_then_publishes_only_changes(imac,
     assert cold["published"] is None and cold["status"]["state"] == "searching"
     assert first["published"]["udn"] == imac.server()["udn"]
     assert first["published"]["fromCache"] is False and first["published"]["root"] == imac.base
-    assert first["status"] == {"state": "ok", "name": "Fixture iMac"}
+    assert first["status"] == {"state": "ok", "name": "Fixture iMac", "mode": "auto"}
     assert second["published"] is None and second["status"]["state"] == "ok"  # nothing changed
     assert r["remembered"] == {"udn": imac.server()["udn"], "location": imac.location}
     # USB-era watch state now sits under the path-free ids. (brs-cli also
@@ -71,7 +71,7 @@ def test_cold_start_shows_the_cache_and_follows_a_moved_server(imac, imac_catalo
     cold, scan = r["steps"]
     assert cold["published"] == {"udn": imac.server()["udn"], "size": cache["size"], "sig": cache["sig"],
                                  "root": "http://10.77.0.99:8200", "fromCache": True}
-    assert cold["status"] == {"state": "searching", "name": "Fixture iMac"}
+    assert cold["status"] == {"state": "searching", "name": "Fixture iMac", "mode": "auto"}
     assert scan["published"]["root"] == imac.base and scan["published"]["sig"] == cache["sig"]
     assert r["remembered"]["location"] == imac.location
 
@@ -84,7 +84,7 @@ def test_unreachable_library_keeps_the_cache_even_with_a_smaller_server_up(imac,
     cold, scan = r["steps"]
     assert cold["published"]["fromCache"] is True
     assert scan["published"] is None
-    assert scan["status"] == {"state": "offline", "name": "iMac"}
+    assert scan["status"] == {"state": "offline", "name": "iMac", "mode": "auto"}
     assert r["remembered"]["udn"] == "uuid:the-imac-is-off"
 
 

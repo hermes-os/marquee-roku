@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- Settings, from a Settings tile in the top row of every browse screen (and
+  from `*` while the channel is still waiting for a library). It sets where
+  the library comes from, pairs the TV with a server, tests the connection,
+  and sets subtitles and audio for titles that open. A Kids profile sees the
+  source and the connection test only.
+- Streaming away from home. Besides finding the home network's media server by
+  itself (still the default), the channel plays from a server Settings names:
+  Tape Machine or Marquee's own media server (`/api/v1`) at a Tailscale
+  address (through a Tailscale subnet router, since Roku runs no VPN client)
+  or behind an HTTPS tunnel, or a DLNA server by its address. Up to four
+  servers are kept to switch between.
+- Pairing with a 6-digit code: the code Marquee's server shows, or the one
+  Tape Machine's owner makes for the TV. A device token can be typed in
+  instead. The token never shows on screen or in the console, and goes only
+  in the request's header; videos open from short-lived stream tickets.
+- Test Connection says whether the server answers and in how long, which
+  server it is, whether the TV is paired (and Kids-only), and how many
+  movies, shows and episodes it has.
+- Titles from a remote server keep the ids they have on the home DLNA server,
+  so resume points and watched marks carry between the two; each profile's
+  progress also syncs with the server's profile of the same name, the newer
+  record winning. Pictures, subtitles and the server's stereo conversion (for
+  speakers that cannot take DTS, or a file the TV cannot decode) come from
+  the server too.
+- An unreachable remote server keeps the library on screen and the progress,
+  and the header names it ("Can't reach Tape Machine (100.101.102.103:8420)");
+  a server with part of its library offline, or with no titles, never
+  replaces a fuller library, and one that wants pairing says so.
+- Refresh Catalog Cache in Settings reads the whole library and its pictures
+  again; watch progress stays.
+- Subtitles when a title opens: as last set, on, or off. Audio: original, or
+  stereo through the server.
+- A watch record in the registry that cannot be read is skipped and the rest
+  kept; damaged settings start over from the defaults without touching watch
+  progress. Settings keep to their own 2,000 registry bytes beside the watch
+  state's 11,000.
 - Opening Black Mirror: Bandersnatch no longer freezes the channel. Its
   story map was read with roFileSystem on the scene's render thread, where
   Roku refuses that component and stops the channel in the debugger.

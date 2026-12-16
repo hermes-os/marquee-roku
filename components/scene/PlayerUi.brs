@@ -86,12 +86,15 @@ function nextEpisodeOf(item as object) as dynamic
     return m.lib.byId[sh.eps[idx]]
 end function
 
+' Plays a title. A title from a /api/v1 server opens once ServerTask has its
+' stream ticket (and its subtitles): the Video node then needs no header,
+' and the controls show "Opening video..." meanwhile; Back leaves as ever.
 sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
     if item = invalid or not mayOpen(item.id) then return
     endPlaybackSession()
     hideAll()
     m.view = "player"
-    m.playing = { item: item, next: nextEpisodeOf(item) }
+    m.playing = { item: item, next: nextEpisodeOf(item), stream: invalid }
     m.lastSavedPos = -10
     m.card = nextCardNew()
     m.card.allowed = m.playing.next <> invalid
@@ -106,27 +109,79 @@ sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
         stillNoteInput(m.still, nowMs())
     end if
 
-    c = CreateObject("roSGNode", "ContentNode")
-    c.url = item.video
-    c.streamformat = item.fmt
     if item.k = "e" then
         sh = m.lib.byId[item.showId]
-        c.title = sh.title
         m.hudTitle.text = sh.title
         m.hudSub.text = episodeLabel(item) + "  ·  " + item.title
     else
-        c.title = item.title
         m.hudTitle.text = item.title
         subText = ""
         if item.year > 0 then subText = item.year.toStr()
         m.hudSub.text = subText
     end if
-    if item.sub <> "" then c.SubtitleTracks = [{ Language: "eng", Description: "English", TrackName: item.sub }]
-    isStory = storyPrepare(item, resumeAt)
-    m.player.content = c
     m.playerLayer.visible = true
     m.hudNextBg.visible = m.playing.next <> invalid
     setNextHighlight()
+    m.playerKeys.SetFocus(true)
+    m.hudState.text = "Opening video..."
+    m.hudState.visible = true
+    m.playing.resumeAt = resumeAt
+    if item.rid <> invalid and item.rid <> "" and m.lib.src = "api" then
+        m.player.control = "stop"
+        showHud()
+        m.playing.ticket = m.serverSeq + 1
+        serverRequest({ kind: "ticket", rid: item.rid, subs: item.sub <> "" })
+        return
+    end if
+    openStream({ url: item.video, hlsUrl: "", subtitle: item.sub, fmt: item.fmt, triedHls: false })
+end sub
+
+' A /api/v1 title's ticket: open it, or say the server cannot be reached.
+sub onTicket(res as object)
+    if m.playing = invalid or m.playing.ticket <> res.id or m.playing.stream <> invalid then return
+    if not res.ok then
+        print "SCENE: no stream ticket ("; res.code; ")"
+        if res.code = 401 or res.code = 403 then
+            ' the token was revoked or never given: Settings pairs again
+            m.player.control = "stop"
+            m.hudState.text = "The server did not let this TV play. Pair it again in Settings."
+            m.hudState.visible = true
+            m.scanner.kick = true
+            showHud()
+            return
+        end if
+        playerUnreachable()
+        return
+    end if
+    item = m.playing.item
+    cfg = loadSettings()
+    fmt = item.fmt
+    url = res.url
+    ' Stereo (the server converts), or a container the TV does not open
+    if res.hlsUrl <> "" and (cfg.audio = "stereo" or fmt = "hls") then
+        url = res.hlsUrl
+        fmt = "hls"
+    end if
+    openStream({ url: url, hlsUrl: res.hlsUrl, subtitle: res.subtitle, fmt: fmt, triedHls: fmt = "hls" })
+end sub
+
+' Opens the file the player has: { url, hlsUrl, subtitle, fmt, triedHls }.
+sub openStream(stream as object)
+    item = m.playing.item
+    resumeAt = m.playing.resumeAt
+    m.playing.stream = stream
+    c = CreateObject("roSGNode", "ContentNode")
+    c.url = stream.url
+    c.streamformat = stream.fmt
+    if item.k = "e" then
+        c.title = m.lib.byId[item.showId].title
+    else
+        c.title = item.title
+    end if
+    if stream.subtitle <> invalid and stream.subtitle <> "" then c.SubtitleTracks = [{ Language: "eng", Description: "English", TrackName: stream.subtitle }]
+    applyCaptionDefault(stream)
+    isStory = storyPrepare(item, resumeAt)
+    m.player.content = c
     ' Every new file starts playing, whatever the last one was doing.
     m.player.control = "play"
     ' A seek, not PlayStart: PlayStart would stop the viewer rewinding past
@@ -136,11 +191,31 @@ sub startPlayback(item as object, resumeAt as integer, autoPlayed as boolean)
     else if resumeAt > 0 then
         m.player.seek = resumeAt
     end if
-    m.playerKeys.SetFocus(true)
-    m.hudState.text = "Opening video..."
-    m.hudState.visible = true
     showHud()
-    print "SCENE: play "; item.video; " resume="; resumeAt
+    print "SCENE: play "; setRedact(stream.url, []); " resume="; resumeAt
+end sub
+
+' Subtitles as Settings has them for a title that opens: "on" turns on its
+' subtitles when there are some, "off" turns them off, "last" leaves them as
+' the TV has them. The track menu changes them while it plays.
+sub applyCaptionDefault(stream as object)
+    cfg = loadSettings()
+    if cfg.cc = "on" and stream.subtitle <> invalid and stream.subtitle <> "" then
+        m.player.subtitleTrack = stream.subtitle
+        m.player.globalCaptionMode = "On"
+    else if cfg.cc = "off" then
+        m.player.globalCaptionMode = "Off"
+    end if
+end sub
+
+sub playerUnreachable()
+    m.player.control = "stop"
+    name = m.status.name
+    if name = invalid or name = "" then name = "the iMac's library"
+    m.hudState.text = "Can't reach " + name + " right now. Marquee is looking for it again."
+    m.hudState.visible = true
+    m.scanner.kick = true
+    showHud()
 end sub
 
 ' Records where the film got to (a stop before 120 s keeps an older point).
@@ -213,14 +288,23 @@ sub onPlayerState()
         m.hudState.visible = true
     else if st = "error" then
         code = m.player.errorCode
-        print "SCENE: player error "; code; " "; m.player.errorMsg
+        print "SCENE: player error "; code; " "; setRedact(m.player.errorMsg, [])
         m.player.control = "stop"
+        stream = m.playing.stream
         if playerErrorIsNetwork(code, m.player.errorInfo) then
-            m.hudState.text = "Can't reach the iMac's library right now. Marquee is looking for it again."
-            m.scanner.kick = true
-        else
-            m.hudState.text = "This file would not play (codec not supported by the TV)."
+            playerUnreachable()
+            return
         end if
+        if stream <> invalid and not stream.triedHls and stream.hlsUrl <> "" then
+            ' The TV cannot decode it (DTS audio, an odd codec): the server's
+            ' stereo conversion, from where it was.
+            at = Int(m.player.position)
+            if at > m.playing.resumeAt then m.playing.resumeAt = at
+            print "SCENE: the TV cannot play the file; the server converts it"
+            openStream({ url: stream.hlsUrl, hlsUrl: stream.hlsUrl, subtitle: stream.subtitle, fmt: "hls", triedHls: true })
+            return
+        end if
+        m.hudState.text = "This file would not play (codec not supported by the TV)."
         m.hudState.visible = true
         showHud()
     else if st = "finished" then

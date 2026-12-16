@@ -11,10 +11,10 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BRS_CLI = os.path.join(ROOT, "node_modules", ".bin", "brs-cli")
 SOURCES = [
-    "components/Utils.brs",
     "components/Dlna.brs",
     "components/Library.brs",
     "components/CatalogTask.brs",
+    "components/Api.brs",
 ] + sorted(os.path.join("components", "lib", f) for f in os.listdir(os.path.join(ROOT, "components", "lib"))
            if f.endswith(".brs")) + [
     "tests/brs/driver.brs",
@@ -23,6 +23,11 @@ SOURCES = [
 
 def run_brs(test: str, timeout: int = 600, **params):
     """Run one driver test and return its decoded RESULT."""
+    return run_brs_out(test, timeout, **params)[0]
+
+
+def run_brs_out(test: str, timeout: int = 600, **params):
+    """Run one driver test: (its decoded RESULT, everything it printed)."""
     with tempfile.TemporaryDirectory() as ext:
         with open(os.path.join(ext, "input.json"), "w", encoding="utf-8") as f:
             json.dump(dict(params, test=test), f, ensure_ascii=False)
@@ -31,5 +36,5 @@ def run_brs(test: str, timeout: int = 600, **params):
     out = proc.stdout
     for line in out.splitlines():
         if line.startswith("RESULT:"):
-            return json.loads(line[len("RESULT:"):])
+            return json.loads(line[len("RESULT:"):]), out + proc.stderr
     raise AssertionError(f"brs-cli gave no RESULT for {test!r}:\n{out[-4000:]}\n{proc.stderr[-4000:]}")

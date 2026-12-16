@@ -7,10 +7,6 @@
       "dest": "source/driver.brs"
     },
     {
-      "src": "components/Utils.brs",
-      "dest": "source/Utils.brs"
-    },
-    {
       "src": "components/Dlna.brs",
       "dest": "source/Dlna.brs"
     },
@@ -21,6 +17,10 @@
     {
       "src": "components/CatalogTask.brs",
       "dest": "source/CatalogTask.brs"
+    },
+    {
+      "src": "components/Api.brs",
+      "dest": "source/Api.brs"
     },
     {
       "src": "components/lib/*.brs",

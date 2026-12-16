@@ -51,7 +51,7 @@ sub showPicker(fromSwitch as boolean)
     print "SCENE: profile picker"
     hideAll()
     m.crumb.text = ""
-    m.backdrop.uri = ""
+    setPosterUri(m.backdrop, "")
     content = CreateObject("roSGNode", "ContentNode")
     row = CreateObject("roSGNode", "ContentNode")
     focusCol = 0
@@ -105,6 +105,8 @@ sub chooseProfile(id as string)
     m.profile = p
     applyProfileToLibrary()
     reloadWatch()
+    m.wsSent = {}
+    pullWatch(true)
     m.stack = []
     m.picker.visible = false
     m.rows.content = invalid

@@ -27,14 +27,22 @@ function libBuild(cat as object, meta as dynamic) as object
     sig = ""
     if cat.sig <> invalid then sig = cat.sig
     if meta.DoesExist("__version") then sig = sig + "/" + meta.__version.toStr()
-    lib = { movies: [], shows: [], byId: {}, root: cat.root, sig: sig }
+    src = "dlna"
+    if cat.src = "api" then src = "api"
+    lib = { movies: [], shows: [], byId: {}, byRid: {}, root: cat.root, sig: sig, src: src, serverKind: "" }
+    if src = "api" and cat.server <> invalid and cat.server.kind <> invalid then lib.serverKind = cat.server.kind
     for each mv in cat.movies
         nt = normText(mv.title)
         facts = meta[metaKeyOf("m", nt, mv.year)]
         local = plLocalGenres("movie", mv.title, mv.genre)
-        genres = plDisplayGenres(local, facts)
+        ' a /api/v1 server's genres stand in for TMDB's when the TV has none
+        gfacts = facts
+        if gfacts = invalid and mv.gen <> invalid and mv.gen.Count() > 0 then gfacts = { g: mv.gen }
+        genres = plDisplayGenres(local, gfacts)
         cert = invalid
         if facts <> invalid then cert = facts.ce
+        ' a /api/v1 server's own certification when TMDB has none
+        if (cert = invalid or cert = "") and mv.cert <> invalid and mv.cert <> "" then cert = mv.cert
         fam = franchiseKeyOf(nt)
         norm = libNorm(nt, genres, facts)
         backdrop = cuMovieFanart(cat, mv)
@@ -46,16 +54,17 @@ function libBuild(cat as object, meta as dynamic) as object
         if poster = "" then poster = cuMovieFanart(cat, mv)
         item = {
             id: mv.id, k: "m", title: mv.title, year: mv.year, folder: mv.genre,
-            meta: facts, genres: genres, mat: plMaturity(cert, genres, mv.genre),
+            meta: facts, genres: genres, mat: libStricter(plMaturity(cert, genres, mv.genre), mv.smat),
             fam: fam, bk: browseKeyOf(nt, mv.title, mv.year, fam),
             hol: holidayScoreOf(nt, norm.hay), n: norm,
             mt: cuFileDate(mv), poster: poster, backdrop: backdrop,
             hasBackdrop: backdrop <> "", hasPoster: poster <> "",
             video: cuMovieVideo(cat, mv), sub: cuMovieSubtitle(cat, mv),
-            fmt: cuFormat(mv), file: libFileName(mv.title, mv.year)
+            fmt: cuFormat(mv), file: libFileName(mv.title, mv.year), rid: libRid(mv)
         }
         lib.movies.Push(item)
         lib.byId[item.id] = item
+        if item.rid <> "" then lib.byRid[item.rid] = item.id
     end for
     for each sh in cat.shows
         nt = normText(sh.title)
@@ -77,7 +86,7 @@ function libBuild(cat as object, meta as dynamic) as object
         if epFallback = "" then epFallback = poster
         show = {
             id: sh.id, k: "s", title: sh.title, year: sh.year, meta: facts, genres: genres,
-            mat: plMaturity(cert, genres, invalid), fam: fam, bk: browseKeyOf(nt, sh.title, sh.year, fam), n: norm,
+            mat: libStricter(plMaturity(cert, genres, invalid), sh.smat), rid: libRid(sh), fam: fam, bk: browseKeyOf(nt, sh.title, sh.year, fam), n: norm,
             hol: holidayScoreOf(nt, norm.hay),
             poster: poster, backdrop: backdrop, hasBackdrop: backdrop <> "",
             eps: [], seasons: [], mt: 0
@@ -88,7 +97,7 @@ function libBuild(cat as object, meta as dynamic) as object
                 e = {
                     id: ep.id, k: "e", showId: sh.id, s: ep.s, e: ep.e, title: ep.title,
                     video: cuEpisodeVideo(cat, ep), sub: cuEpisodeSubtitle(cat, ep),
-                    thumb: cuEpisodeThumb(cat, ep), mt: cuFileDate(ep), fmt: cuFormat(ep)
+                    thumb: cuEpisodeThumb(cat, ep), mt: cuFileDate(ep), fmt: cuFormat(ep), rid: libRid(ep)
                 }
                 if e.thumb = "" then e.thumb = epFallback
                 e.sk = txPad(ep.s, 4) + txPad(ep.e, 5)
@@ -103,6 +112,7 @@ function libBuild(cat as object, meta as dynamic) as object
             if n = 0 or show.seasons[n - 1].n <> e.s then show.seasons.Push({ n: e.s, eps: [] })
             show.seasons[show.seasons.Count() - 1].eps.Push(e.id)
             lib.byId[e.id] = e
+            if e.rid <> "" then lib.byRid[e.rid] = e.id
         end for
         if show.eps.Count() > 0 then
             lib.shows.Push(show)
@@ -110,6 +120,20 @@ function libBuild(cat as object, meta as dynamic) as object
         end if
     end for
     return lib
+end function
+
+' The server's own id of a title from /api/v1, "" for a DLNA title.
+function libRid(entry as object) as string
+    if entry.rid <> invalid then return entry.rid
+    return ""
+end function
+
+' The stricter of the channel's own maturity for a title and the one a
+' /api/v1 server gives it (-1 or absent: none): a Kids profile sees a title
+' only when both allow it.
+function libStricter(level as integer, serverLevel as dynamic) as integer
+    if serverLevel <> invalid and serverLevel > level then return serverLevel
+    return level
 end function
 
 ' The normalized names the taste, similarity and seasonal rules compare,

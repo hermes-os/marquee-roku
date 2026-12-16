@@ -1,11 +1,17 @@
 ' MarqueeScene: the shell. It owns the catalog, the library the LibraryTask
 ' builds, the profiles and the active profile's watch progress, the view
-' stack and the remote. Browse.brs, Details.brs, PlayerUi.brs and
-' ProfilesUi.brs hold the screens.
+' stack and the remote. Browse.brs, Details.brs, PlayerUi.brs,
+' ProfilesUi.brs and SettingsUi.brs hold the screens.
 '
 ' Views (m.view): "boot", "picker", "home", "movies", "shows", "search",
-' "show", "detail", "player". Back walks m.stack; Back on Home leaves the
-' channel.
+' "show", "detail", "player", "settings". Back walks m.stack; Back on Home
+' leaves the channel.
+'
+' Tasks: CatalogTask (the library), LibraryTask (rows), MetadataTask (TMDB),
+' ServerTask (everything else that talks to a /api/v1 server: the
+' connection test, pairing, stream tickets, watch state) and ArtTask (a
+' /api/v1 server's pictures, fetched with the token). The render thread
+' never waits on the network.
 
 sub init()
     m.rows = m.top.findNode("rows")
@@ -16,7 +22,7 @@ sub init()
     m.backdrop = m.top.findNode("backdrop")
     m.searchStatus = m.top.findNode("searchStatus")
     m.netLbl = m.top.findNode("netLbl")
-    m.status = { state: "searching", name: "" }
+    m.status = { state: "searching", name: "", mode: "auto" }
 
     m.uptime = CreateObject("roTimespan")
     m.cat = invalid
@@ -29,11 +35,16 @@ sub init()
     m.focusMemo = {}
     m.wsDirty = false
     m.lastFlushMs = 0
+    m.serverSeq = 0
+    m.wsSent = {}
+    m.lastPullMs = invalid
+    m.artWaits = {}
 
     initProfiles()
     initBrowse()
     initDetails()
     initPlayer()
+    initSettings()
 
     m.clockTimer = CreateObject("roSGNode", "Timer")
     m.clockTimer.duration = 30
@@ -51,6 +62,17 @@ sub init()
     m.metaTask = CreateObject("roSGNode", "MetadataTask")
     m.metaTask.observeField("version", "onMetaVersion")
     m.metaTask.control = "run"
+
+    m.serverTask = CreateObject("roSGNode", "ServerTask")
+    m.serverTask.observeField("response", "onServerResponse")
+    m.serverTask.control = "run"
+
+    ' The cards find ArtTask through m.global (components/PosterCell.brs).
+    m.artTask = CreateObject("roSGNode", "ArtTask")
+    m.artTask.observeField("ready", "onArtReady")
+    m.artTask.control = "run"
+    m.global.AddField("art", "node", false)
+    m.global.art = m.artTask
 
     m.scanner = CreateObject("roSGNode", "CatalogTask")
     m.scanner.observeField("catalog", "onCatalog")
@@ -77,6 +99,7 @@ sub applyFonts()
     applyDetailFonts()
     applyPlayerFonts()
     applyProfileFonts()
+    applySettingsFonts()
 end sub
 
 sub setFont(n as dynamic, uri as string, size as integer)
@@ -126,8 +149,9 @@ sub onCatalog()
     cat = m.scanner.catalog
     if cat = invalid or cat.movies = invalid or cat.shows = invalid then return
     m.cat = cat
-    print "SCENE: catalog arrived movies="; cat.movies.Count(); " shows="; cat.shows.Count(); " fromCache="; cat.fromCache
+    print "SCENE: catalog arrived movies="; cat.movies.Count(); " shows="; cat.shows.Count(); " fromCache="; cat.fromCache; " src="; cat.src
     openProfiles()
+    if cat.src = "api" then m.artTask.server = cat.root
     m.libTask.catalog = cat
     m.metaTask.catalog = cat
     updateNetState()
@@ -140,20 +164,42 @@ sub onStatus()
     updateNetState()
 end sub
 
+' What the header says about the library's server, "" when all is well. It
+' names the server: the home network's by its own name, a configured one by
+' its name and address. Never a token or a URL.
+function libraryNotice(st as object) as string
+    name = st.name
+    if name = invalid or name = "" then
+        name = "the media server"
+        if st.mode <> "custom" then name = "the iMac's library"
+    end if
+    if st.state = "offline" then return "Can't reach " + name
+    if st.state = "unauthorized" then return name + " needs pairing: open Settings"
+    if st.state = "partial" then return "Part of " + name + " is offline"
+    if st.state = "empty" then return name + " has no titles for this TV"
+    return ""
+end function
+
 ' An unreachable library never empties the screen: with a catalog it is a
 ' note in the header and everything cached stays browsable; with none yet it
-' is the whole message.
+' is the whole message, with the way into Settings.
 sub updateNetState()
-    offline = m.status.state = "offline"
+    notice = libraryNotice(m.status)
     if m.cat = invalid then
-        if offline then
-            m.stateLbl.text = "Can't reach the iMac's library"
-            m.hintLbl.text = "Marquee keeps trying. Check that the iMac is on and its media server is running."
+        if notice <> "" then
+            m.stateLbl.text = notice
+            if m.status.mode = "custom" then
+                m.hintLbl.text = "Marquee keeps trying. Press * for Settings to test the connection or choose another server."
+            else
+                m.hintLbl.text = "Marquee keeps trying. Check that the iMac is on and its media server is running. Press * for Settings."
+            end if
         else
             m.stateLbl.text = "Looking for the iMac's library..."
-            m.hintLbl.text = ""
+            if m.status.mode = "custom" and m.status.name <> invalid and m.status.name <> "" then m.stateLbl.text = "Connecting to " + m.status.name + "..."
+            m.hintLbl.text = "Press * for Settings"
         end if
         if m.view = "boot" then m.stateLbl.visible = true
+        if m.view <> "boot" then m.hintLbl.text = ""
         m.netLbl.text = ""
         return
     end if
@@ -161,11 +207,8 @@ sub updateNetState()
         m.stateLbl.text = "Opening the library..."
         m.hintLbl.text = ""
     end if
-    if offline then
-        m.netLbl.text = "Can't reach the iMac's library"
-    else
-        m.netLbl.text = ""
-    end if
+    m.netLbl.text = notice
+    if m.view = "settings" then drawSettingsInfo(loadSettings())
 end sub
 
 sub onMetaVersion()
@@ -185,9 +228,13 @@ sub onLib()
         ' The watch strings fold episodes against the library; read them again
         ' now that it is here.
         reloadWatch()
+        pullWatch(true)
         if m.view = "boot" then startAfterLibrary()
         return
     end if
+    ' TMDB facts rebuild the library often; the server is asked again only
+    ' every few minutes
+    pullWatch(false)
     ' Facts or files changed under a browse screen: rebuild it in place,
     ' keeping the remote on the row and card it rests on.
     if m.view = "home" or m.view = "movies" or m.view = "shows" then requestRows(m.view)
@@ -246,6 +293,113 @@ sub saveWatch(force as boolean)
     profSaveWatch(m.watchStore, m.profiles, m.profile.id, m.ws, m.lib, true)
     m.wsDirty = false
     m.lastFlushMs = nowMs()
+    pushWatch()
+end sub
+
+' ---------- watch state on a /api/v1 server ----------
+'
+' With a library from a /api/v1 server, each profile's progress is also the
+' server's profile of the same name: what the server has that is newer comes
+' in when the library or the profile changes, and what this TV records goes
+' out whenever it is saved. The registry stays the TV's own copy, so an
+' unreachable server never loses progress.
+
+sub pullWatch(now as boolean)
+    if m.lib = invalid or m.lib.src <> "api" or m.profile = invalid then return
+    if not now and m.lastPullMs <> invalid and nowMs() - m.lastPullMs < 5 * 60 * 1000 then return
+    m.lastPullMs = nowMs()
+    serverRequest({ kind: "pull", profile: m.profile.name, byRid: m.lib.byRid })
+end sub
+
+sub onWatchPulled(res as object)
+    if not res.ok or m.profile = invalid or res.profile <> m.profile.name or res.entries = invalid then return
+    changed = rmMergeWatch(m.ws, res.entries)
+    for each id in changed
+        m.wsSent[id] = m.ws[id].t
+    end for
+    print "SCENE: watch from server "; changed.Count()
+    if changed.Count() = 0 then return
+    profSaveWatch(m.watchStore, m.profiles, m.profile.id, m.ws, m.lib, true)
+    if m.view = "home" or m.view = "movies" or m.view = "shows" then requestRows(m.view)
+end sub
+
+sub pushWatch()
+    if m.lib = invalid or m.lib.src <> "api" or m.profile = invalid then return
+    ids = []
+    rids = {}
+    sent = {}
+    for each id in m.ws
+        v = m.ws[id]
+        it = m.lib.byId[id]
+        if it <> invalid and it.rid <> "" and v.t > 0 and (m.wsSent[id] = invalid or m.wsSent[id] < v.t) then
+            ids.Push(id)
+            rids[id] = it.rid
+            sent[id] = { p: v.p, d: v.d, w: v.w, t: v.t }
+            m.wsSent[id] = v.t
+            if ids.Count() >= 200 then exit for
+        end if
+    end for
+    if ids.Count() = 0 then return
+    serverRequest({ kind: "push", profile: m.profile.name, ws: sent, ids: ids, rids: rids, serverKind: m.lib.serverKind })
+end sub
+
+sub onWatchPushed(res as object)
+    ' a push that did not land goes again with the next save
+    if not res.ok then m.wsSent = {}
+end sub
+
+' ---------- ServerTask ----------
+
+sub serverRequest(req as object)
+    m.serverSeq = m.serverSeq + 1
+    req.id = m.serverSeq
+    m.serverTask.request = req
+end sub
+
+sub onServerResponse()
+    res = m.serverTask.response
+    if res = invalid then return
+    if res.kind = "ticket" then
+        onTicket(res)
+    else if res.kind = "pull" then
+        onWatchPulled(res)
+    else if res.kind = "push" then
+        onWatchPushed(res)
+    else
+        onSettingsResponse(res)
+    end if
+end sub
+
+' ---------- a /api/v1 server's pictures ----------
+
+' Sets a Poster's picture: a /api/v1 picture ("mqart:...") comes from
+' ArtTask's cache once it is fetched; anything else is the Poster's own.
+sub setPosterUri(node as object, uri as dynamic)
+    if uri = invalid then uri = ""
+    if not node.HasField("artKey") then node.AddField("artKey", "string", false)
+    node.artKey = ""
+    if Left(uri, 6) = "mqart:" then
+        node.uri = ""
+        node.artKey = uri
+        waits = m.artWaits[uri]
+        if waits = invalid then waits = []
+        waits.Push(node)
+        m.artWaits[uri] = waits
+        m.artTask.want = uri
+        return
+    end if
+    node.uri = uri
+end sub
+
+sub onArtReady()
+    r = m.artTask.ready
+    if r = invalid then return
+    waits = m.artWaits[r.key]
+    if waits = invalid then return
+    m.artWaits.Delete(r.key)
+    for each node in waits
+        if node.HasField("artKey") and node.artKey = r.key then node.uri = r.uri
+    end for
 end sub
 
 ' ---------- view stack ----------
@@ -256,6 +410,7 @@ sub hideAll()
     m.stateLbl.visible = false
     hideDetailViews()
     m.top.findNode("picker").visible = false
+    m.settingsGroup.visible = false
 end sub
 
 sub pushView()
@@ -303,6 +458,12 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if m.view = "player" then return playerKey(key, press)
     if not press then return false
+    if m.view = "settings" then return settingsKey(key)
+    if m.view = "boot" and key = "options" then
+        ' no library yet (away from home, a server not set up): Settings
+        openSettings(true)
+        return true
+    end if
     if key = "back" then
         if m.view = "picker" then return pickerBack()
         if m.view = "detail" or m.view = "show" or m.view = "search" or m.view = "movies" or m.view = "shows" then

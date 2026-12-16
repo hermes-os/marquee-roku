@@ -6,6 +6,7 @@
     <script type="text/brightscript" uri="pkg:/components/scene/PlayerUi.brs"/>
     <script type="text/brightscript" uri="pkg:/components/scene/ProfilesUi.brs"/>
     <script type="text/brightscript" uri="pkg:/components/scene/StoryUi.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/scene/SettingsUi.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Text.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Policy.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/CatalogUrls.brs"/>
@@ -16,6 +17,9 @@
     <script type="text/brightscript" uri="pkg:/components/lib/Legacy.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Registry.brs"/>
     <script type="text/brightscript" uri="pkg:/components/lib/Story.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Settings.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Remote.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Identity.brs"/>
     <children>
         <Rectangle id="bg" width="1280" height="720" color="0x0d0b1aFF">
             <Poster id="backdrop" width="1280" height="720" loadDisplayMode="scaleToZoom" opacity="0.18"/>
@@ -87,6 +91,24 @@
                     rowFocusAnimationStyle="floatingFocus"
                     focusBitmapBlendColor="0x7b5ea7FF"
                     visible="false"/>
+            </Group>
+
+            <!-- Settings: the library source, pairing, the connection test, playback -->
+            <Group id="settings" visible="false">
+                <LabelList
+                    id="settingsList"
+                    translation="[60,110]"
+                    itemSize="[600,48]"
+                    numRows="10"
+                    vertFocusAnimationStyle="floatingFocus"
+                    color="0xf5f0ebFF"
+                    focusedColor="0x0d0b1aFF"
+                    focusBitmapBlendColor="0xd4af5cFF"/>
+                <Rectangle translation="[690,110]" width="530" height="480" color="0x1a1525FF">
+                    <Label id="settingsInfoTitle" translation="[24,20]" width="482" color="0xd4af5cFF"/>
+                    <Label id="settingsInfo" translation="[24,64]" width="482" height="396" wrap="true" color="0xf5f0ebFF"/>
+                </Rectangle>
+                <Label id="settingsHint" translation="[60,640]" width="1160" color="0x6b6178FF"/>
             </Group>
 
             <!-- Who's watching? -->

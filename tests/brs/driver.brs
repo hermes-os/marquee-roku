@@ -1,5 +1,5 @@
 ' Test driver for the catalog logic: tests/brs_runner.py runs it under
-' brs-cli together with the channel's own Utils/Dlna/Library/CatalogTask
+' brs-cli together with the channel's own Dlna/Library/CatalogTask/Api
 ' files and the rule libraries (components/lib).
 ' Input: ext1:/input.json { test, ... }. Output: one "RESULT:" line of JSON.
 
@@ -89,6 +89,8 @@ sub main()
     else if t = "task" then
         ' CatalogTask's steps, with m.top standing in for the Task node
         m.top = { catalog: invalid, status: { state: "", name: "" } }
+        m.mode = "auto"
+        m.force = false
         reg = CreateObject("roRegistrySection", "libraryserver")
         for each k in inp.remember
             reg.Write(k, inp.remember[k])
@@ -132,9 +134,114 @@ sub main()
         out["flagsLeft"] = flags.GetKeyList().Count()
     else if t = "signature" then
         out = libSignature(inp.catalog)
+    else if t = "api_task" then
+        ' CatalogTask's steps with the settings, cache and USB-free registry
+        ' a test prepares: the cold start, then `scans` scans from settings.
+        m.top = { catalog: invalid, status: { state: "", name: "" } }
+        m.mode = "auto"
+        m.src = ""
+        m.force = false
+        m.cursor = ""
+        m.cursorUrl = ""
+        if inp.settings <> invalid then
+            sec = CreateObject("roRegistrySection", "mq-settings")
+            sec.Write("cfg", inp.settings)
+            sec.Flush()
+        end if
+        if inp.cache <> invalid then WriteAsciiFile(cachePath(), FormatJson(inp.cache))
+        out = { steps: [] }
+        shown = publishCache()
+        out.steps.Push(apiStep("cold start", inp.full = true))
+        for i = 1 to inp.scans
+            m.top.catalog = invalid
+            if inp.refreshAt = i then
+                m.force = true
+                m.cursor = ""
+            end if
+            shown = scanFromSettings(shown)
+            out.steps.Push(apiStep("scan", inp.full = true))
+        end for
+        out.cached = readJson(cachePath()) <> invalid
+    else if t = "probe" then
+        out = apiProbe(inp.rec)
+    else if t = "pair" then
+        start = apiPairStart(inp.url, "Marquee test")
+        code = inp.code
+        if code = invalid then code = ""
+        claim = apiPairClaim(inp.url, code, start.pairingId, "Marquee test")
+        ' as ServerTask keeps it: in the settings, never printed
+        store = regStore("mq-settings")
+        cfg = setLoad(store)
+        if claim.ok then
+            setUse(cfg, { url: inp.url, name: "", kind: "api", tok: claim.tok, scope: claim.scope })
+            setSave(store, cfg)
+        end if
+        out = { started: start.started, ok: claim.ok, scope: claim.scope, error: claim.error, tokLen: Len(claim.tok), saved: setLoad(store).servers.Count() }
+    else if t = "wrong_code" then
+        out = apiPairClaim(inp.url, "000000", "", "Marquee test")
+    else if t = "ticket" then
+        srv = { url: inp.url, tok: inp.tok, profile: "" }
+        tk = apiTicket(srv, inp.rid)
+        subtitle = apiSubtitle(srv, inp.rid, "tmp:/test-sub.srt")
+        text = ""
+        if subtitle <> "" then text = ReadAsciiFile(subtitle)
+        out = { ticket: tk, subtitle: subtitle, text: text, redacted: setRedact(tk.direct, []) }
+    else if t = "watch_sync" then
+        srv = { url: inp.url, tok: inp.tok, profile: "" }
+        pid = apiProfileId(srv, inp.profile)
+        ok = apiWatchPut(srv, pid, rmWatchOut(inp.ws, inp.ids, inp.rids, inp.kind))
+        back = rmWatchIn(apiWatchGet(srv, pid), inp.byRid)
+        local = inp.local
+        changed = rmMergeWatch(local, back)
+        out = { pid: pid, ok: ok, back: back, merged: local, changed: changed }
+    else if t = "registry_budget" then
+        ' Settings at their fullest beside a full watch history: each keeps to
+        ' its own budget, and the settings never squeeze the progress.
+        sstore = regStore("mq-settings")
+        cfg = setDefaults()
+        for i = 1 to 6
+            tok = "mq_"
+            for j = 1 to 40
+                tok = tok + "abcdefghij"
+            end for
+            setUse(cfg, { url: "https://server-" + i.ToStr() + ".example-tunnel-name.ts.net/marquee/library", name: "A long server name number " + i.ToStr(), kind: "api", tok: tok + i.ToStr(), scope: "full" })
+        end for
+        setSave(sstore, cfg)
+        store = regStore("mq-watch")
+        state = { list: [], active: "a" }
+        for each pid in ["a", "b", "c", "d", "e"]
+            state.list.Push({ id: pid, name: pid, mat: 3 })
+        end for
+        for each pid in ["a", "b", "c", "d", "e"]
+            ws = {}
+            for i = 1 to inp.count
+                ws[sha8(pid + "m" + i.ToStr())] = { p: 1234 + i, d: 5400 + i, w: 0, t: 1790000000 + i * 60 }
+            end for
+            profSaveWatch(store, state, pid, ws, invalid, true)
+        end for
+        out = { settings: sectionBytes("mq-settings"), watch: sectionBytes("mq-watch"), settingsBudget: setBudget(), watchBudget: wsBudget(), servers: setLoad(sstore).servers.Count(), current: setCurrent(setLoad(sstore)) <> invalid }
     end if
     print "RESULT:" + FormatJson(out)
 end sub
+
+function sectionBytes(name as string) as integer
+    sec = CreateObject("roRegistrySection", name)
+    bytes = 0
+    for each key in sec.GetKeyList()
+        bytes = bytes + Len(key) + Len(sec.Read(key))
+    end for
+    return bytes
+end function
+
+function apiStep(label as string, full as boolean) as object
+    published = invalid
+    c = m.top.catalog
+    if c <> invalid then
+        published = { udn: c.server.udn, size: c.size, sig: c.sig, root: c.root, fromCache: c.fromCache, src: c.src }
+        if full then published.catalog = c
+    end if
+    return { label: label, published: published, status: m.top.status }
+end function
 
 function taskStep(label as string) as object
     published = invalid

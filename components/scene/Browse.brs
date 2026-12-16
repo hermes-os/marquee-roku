@@ -1,6 +1,6 @@
 ' Home, Movies, TV Shows and Search: one RowList whose row zero is the pinned
-' utility row (Search, Play Something, Home, Movies, TV Shows and the profile
-' switch). The LibraryTask builds the rest; this file swaps it in and keeps
+' utility row (Search, Play Something, Home, Movies, TV Shows, Settings and
+' the profile switch). The LibraryTask builds the rest; this file swaps it in and keeps
 ' the remote where it was by row id, so a row that appears or goes away above
 ' never moves it to another title.
 
@@ -35,6 +35,7 @@ function utilRow() as object
     row.AppendChild(utilTile("Home", "pkg:/images/tile-home.png", "home"))
     row.AppendChild(utilTile("Movies", "pkg:/images/tile-movies.png", "movies"))
     row.AppendChild(utilTile("TV Shows", "pkg:/images/tile-tv.png", "shows"))
+    row.AppendChild(utilTile("Settings", "pkg:/images/tile-settings.png", "settings"))
     art = "pkg:/images/tile-profile.png"
     if m.profile <> invalid and m.profile.mat = 0 then art = "pkg:/images/tile-profile-kids.png"
     p = utilTile("Profile", art, "profile")
@@ -62,7 +63,7 @@ sub showBrowse(kind as string, focus = invalid as dynamic)
     if kind = "home" then m.stack = []
     m.currentShow = invalid
     m.crumb.text = crumbFor(kind)
-    m.backdrop.uri = ""
+    setPosterUri(m.backdrop, "")
     hideAll()
     m.pendingFocus = focus
     requestRows(kind)
@@ -189,7 +190,7 @@ sub onRowItemFocused()
     row = m.rows.content.GetChild(f[0])
     if row = invalid then return
     cell = row.GetChild(f[1])
-    if cell <> invalid and cell.hero = true then m.backdrop.uri = ""
+    if cell <> invalid and cell.hero = true then setPosterUri(m.backdrop, "")
 end sub
 
 ' The carousel moves on every 15 seconds while the remote is not on it.
@@ -251,6 +252,8 @@ sub onRowItemSelected()
             if m.view = "home" then pushView()
             showBrowse("shows")
         end if
+    else if p.k = "settings" then
+        openSettings(false)
     else if p.k = "profile" then
         showPicker(true)
     end if
@@ -323,7 +326,7 @@ sub runSearch(query as string, focus as dynamic)
     m.view = "search"
     m.currentShow = invalid
     m.crumb.text = "Searching for " + Chr(34) + query + Chr(34)
-    m.backdrop.uri = ""
+    setPosterUri(m.backdrop, "")
     hideAll()
     m.pendingFocus = focus
     requestRows("search", { query: query })

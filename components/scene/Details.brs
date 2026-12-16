@@ -131,8 +131,8 @@ sub openTitle(id as string)
         m.detailCredits.text = creditsLine(item)
         m.detailPoster.width = 220
         m.detailPoster.height = 330
-        m.detailPoster.uri = contentPosterUri(item)
-        m.detailBackdrop.uri = item.backdrop
+        setPosterUri(m.detailPoster, contentPosterUri(item))
+        setPosterUri(m.detailBackdrop, item.backdrop)
     else
         sh = m.lib.byId[item.showId]
         m.detailTitle.text = item.title
@@ -146,8 +146,8 @@ sub openTitle(id as string)
         m.detailCredits.text = ""
         m.detailPoster.width = 220
         m.detailPoster.height = 124
-        m.detailPoster.uri = item.thumb
-        m.detailBackdrop.uri = sh.backdrop
+        setPosterUri(m.detailPoster, item.thumb)
+        setPosterUri(m.detailBackdrop, sh.backdrop)
     end if
     buildDetailActions(item)
     m.similarRows.content = invalid
@@ -287,7 +287,7 @@ sub showShowPage(sh as object, focusEpisode as dynamic, focus as dynamic)
     print "SCENE: show page "; sh.title
     m.crumb.text = crumbFor("shows")
     hideAll()
-    m.backdrop.uri = sh.backdrop
+    setPosterUri(m.backdrop, sh.backdrop)
     m.showHeader.visible = true
     m.showTitle.text = sh.title
     m.showFacts.text = factsLine(sh, m.ws) + "  ·  " + sh.genres.Join(", ")

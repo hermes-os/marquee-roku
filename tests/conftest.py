@@ -10,9 +10,13 @@ import subprocess
 import pytest
 
 from fixture import MiniDLNA, air_spec, build_tree, imac_spec, make_samples
+from mock_api import MockApi
 
 IFACE = "mq0"
 IP = "10.77.0.1"
+# A Tailscale address (CGNAT range): the remote media server tests reach a
+# /api/v1 server there, as a Roku away from home does through a subnet router.
+TAILSCALE_IP = "100.101.102.103"
 
 
 def _interfaces() -> set:
@@ -32,6 +36,7 @@ def _network() -> None:
         f"ip link set lo up",
         f"ip link add {IFACE} type dummy",
         f"ip addr add {IP}/24 dev {IFACE}",
+        f"ip addr add {TAILSCALE_IP}/32 dev {IFACE}",
         f"ip link set {IFACE} multicast on",
         f"ip link set {IFACE} up",
         f"ip route add 239.0.0.0/8 dev {IFACE}",
@@ -77,3 +82,19 @@ def air(workdir, samples):
     srv = _serve(workdir, samples, "Air", air_spec(), 8201, "4d696e69-444c-164e-9d41-000000000002")
     yield srv
     srv.stop()
+
+
+@pytest.fixture(scope="session")
+def tape_api(imac):
+    """Tape Machine's /api/v1 over the iMac's library, at a Tailscale address."""
+    api = MockApi(TAILSCALE_IP, 8420, imac.media, imac.spec, dialect="tape", name="Tape Machine").start()
+    yield api
+    api.stop()
+
+
+@pytest.fixture(scope="session")
+def marquee_api(imac):
+    """Marquee's own media server over the same library, through a tunnel."""
+    api = MockApi(TAILSCALE_IP, 8421, imac.media, imac.spec, dialect="marquee", name="Living Room").start()
+    yield api
+    api.stop()

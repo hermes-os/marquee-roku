@@ -15,24 +15,12 @@
 ' root is the server's http origin; the URL fields are paths on it ("" when
 ' absent), so a server that moves to a new address only changes root. mt is
 ' the video's date as the server reports it (epoch seconds, 0 when unknown);
-' Recently Added and the hero read it.
+' Recently Added and the hero read it. CatalogTask adds src ("dlna"); a
+' catalog read from a /api/v1 server has the same shape with src "api" and
+' a few fields more (components/lib/Remote.brs).
 '
-' Identity never depends on where the server keeps the files:
-'   movie   sha8("movie:" + lowercased folder name)
-'   show    sha8("TV/" + show folder)              (unchanged from the USB build)
-'   episode sha8("ep:" + lowercased show folder + ":" + season + ":" + episode)
-
-function libMovieId(folder as string) as string
-    return sha8("movie:" + LCase(folder))
-end function
-
-function libShowId(folder as string) as string
-    return sha8("TV/" + folder)
-end function
-
-function libEpisodeId(showFolder as string, s as integer, e as integer) as string
-    return sha8("ep:" + LCase(showFolder) + ":" + s.ToStr() + ":" + e.ToStr())
-end function
+' Identity never depends on where the server keeps the files
+' (components/lib/Identity.brs).
 
 ' Legacy (USB build) watch-state ids hashed the drive-relative file path.
 ' Old id -> current id, from a v4 catalog cache.

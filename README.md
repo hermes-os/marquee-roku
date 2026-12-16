@@ -2,8 +2,11 @@
 
 Sideloaded Roku channel that plays the Tape Machine library (movies and TV)
 from the iMac's media server over the home network: the same DLNA server Roku
-Media Player streams from, read the way Marquee reads its folders. Nobody types
-an address; the channel finds the server by itself.
+Media Player streams from, read the way Marquee reads its folders. At home
+nobody types an address; the channel finds the server by itself. Away from
+home, Settings names a server instead: Tape Machine or Marquee's own media
+server (`/api/v1`) at a Tailscale address or behind an HTTPS tunnel, or a DLNA
+server by its address, paired with a 6-digit code.
 
 This is the network sibling of the Marquee desktop/Pi builds and of
 `marquee-streaming/clients/marquee-roku` (which targets the future streaming
@@ -17,11 +20,14 @@ branch): its rules are ported one for one and its CHANGELOG explains each.
 
 The library:
 
-- Finds the media servers on the network (SSDP), reads each one's library and
-  shows the largest. It remembers that server (by its UPnP UDN, so a new DHCP
-  address is found again) and keeps it unless a larger library appears. If it
-  cannot be reached, a smaller server (the Air's "Movie Night") never stands
-  in for it. There is no server setting: the choice is automatic.
+- Automatic (the default): finds the media servers on the network (SSDP),
+  reads each one's library and shows the largest. It remembers that server
+  (by its UPnP UDN, so a new DHCP address is found again) and keeps it unless
+  a larger library appears. If it cannot be reached, a smaller server (the
+  Air's "Movie Night") never stands in for it.
+- Or the server Settings names (below): a `/api/v1` server, whose catalog
+  comes whole the first time and then as "what changed since" (its cursor),
+  or a DLNA server by its address.
 - Reads the library from the server's folder view, wherever `MOVIES/` and
   `TV/` sit below its media folder (Tape-Machine itself or a folder above it).
   Every Browse reply is paged; a folder of any size comes back whole, each
@@ -30,8 +36,12 @@ The library:
   runs on a Task thread and publishes only when the library changed. A scan
   that does not finish publishes nothing.
 - The iMac off or unreachable is not an empty library: the cached catalog and
-  watch progress stay, the header says "Can't reach the iMac's library", and
-  the channel keeps trying (every 20 s; at once when a video fails to load).
+  watch progress stay, the header says which server it cannot reach ("Can't
+  reach the iMac's library", "Can't reach Tape Machine (100.101.102.103:8420)"),
+  and the channel keeps trying (every 20 s; at once when a video fails to
+  load or the settings change). A server that answers with part of its
+  library offline, or with nothing, never replaces a fuller cached catalog;
+  one that wants pairing says so in the header.
 
 The screens:
 
@@ -44,8 +54,8 @@ The screens:
   Something, Because You Watched, Hidden Gems, Short Tonight, the seasonal
   rows, Recently Added, Holiday Movies, decades and All Movies. Movies and TV
   Shows have genre rows. Search covers movies, shows and episodes.
-- The pinned utility row (Search, Play Something, Home, Movies, TV Shows, the
-  profile switch) is row zero on every browse screen.
+- The pinned utility row (Search, Play Something, Home, Movies, TV Shows,
+  Settings, the profile switch) is row zero on every browse screen.
 - Art comes from the library's own files first: `poster.jpg` on cards,
   `fanart.jpg` on wide cards and backdrops; TMDB art fills only what a folder
   lacks. Episode cards are wide and prefer the episode's own `<episode>.jpg`
@@ -57,20 +67,91 @@ The screens:
 - Details page for movies and episodes, a show page with a row per season,
   More Like This on both.
 - Player with the desktop's keys: Left 10 s back, Right 30 s on, hold to
-  scrub, rewind and fast-forward latch a scrub, `*` for audio and subtitles,
-  next-episode card and "Still watching?". Subtitles: the `.srt` the server
-  offers with a video.
+  scrub, rewind and fast-forward latch a scrub, Up on the open controls (or
+  `*`) for audio and subtitles, next-episode card and "Still watching?".
+  Subtitles: the `.srt` the server offers with a video.
 - Watch state per profile in the registry: watched at 90% or in the last
   5 minutes, a resume point from 120 s on titles of 5 minutes or more. All
   profiles together stay within 11,000 bytes of the channel's ~16 KB
   (watched episodes fold into per-season bitmaps; past that, year-old resume
-  points go first, then whatever was played longest ago).
+  points go first, then whatever was played longest ago). A record that
+  cannot be read is skipped; the rest stay. With a `/api/v1` server each
+  profile also syncs with the server's profile of the same name: the newer
+  record wins.
 - Watch progress from the USB build carries over: CatalogTask re-keys it to
   the path-free ids (from the USB build's catalog cache, then from every
   scan) before it publishes a catalog, and the scene then moves it into the
   first adult profile. A TV left in Kids mode starts on the Kids profile.
 - Black Mirror: Bandersnatch plays as a choose-your-path film, the way
   Netflix runs it (below).
+
+## Settings
+
+The Settings tile in the top row opens Settings on every browse screen; while
+the channel has no library yet (a TV away from home, a server not set up), `*`
+opens it from the waiting screen. A Kids profile sees the source and the
+connection test only.
+
+- Library: Automatic (the home network's DLNA server, as above), or a saved
+  server (up to four; the newest first). Add one by its address:
+  - Tailscale: `http://100.x.y.z:8420`. Roku OS cannot run a Tailscale
+    client, so the TV reaches the tailnet through a Tailscale subnet router on
+    its own network (the address may then be the server's LAN address too).
+  - An HTTPS tunnel or reverse proxy: `https://marquee.example.com` (a path
+    prefix such as `/marquee` is kept; a pasted `.../api/v1/...` is trimmed).
+  - A DLNA server by its address: `http://192.168.1.20:8200` (minidlna's
+    `/rootDesc.xml` is assumed) or its description's own address.
+  The channel tells a `/api/v1` server from a DLNA one by asking.
+- Pair with a code: Marquee's server shows a 6-digit code on its console (or
+  on an already-paired phone) when the TV asks; on Tape Machine the owner
+  makes a code for the TV in its app. The TV trades the code for its device
+  token. A new server that wants pairing goes straight to the code.
+- Enter a device token: the fallback, typed once into a masked field.
+- Test connection: reachable or not and in how long, which server (Tape
+  Machine or Marquee and its version, or a DLNA server's name), paired or not
+  (and whether the token is Kids-only), and how many movies, shows and
+  episodes it has.
+- Subtitles when a title opens: As last set (the TV's own caption setting, as
+  the track menu leaves it), On (when the title has subtitles) or Off.
+- Audio: Original, or Stereo (the server converts) for TV speakers that cannot
+  take DTS or surround. With Original, a file the TV cannot decode plays
+  through the server's conversion by itself.
+- Refresh catalog cache: reads the whole library again and the pictures anew.
+  Watch progress is never touched.
+- Forget this server: its address and token go; the library on screen and the
+  progress stay.
+
+Settings live in their own registry section (`mq-settings`), held to 2,000
+bytes beside the watch state's 11,000 (older saved servers go first, never the
+one in use). A value that cannot be read starts over from the defaults and
+leaves the watch state alone.
+
+### A `/api/v1` server
+
+The contract is Marquee's `docs/MEDIA_API_V1.md`, spoken by Marquee's
+`marquee-server` and Tape Machine's `tape-machined`; the channel reads both
+(their health, scope, catalog and watch-state shapes differ a little;
+`components/lib/Remote.brs` says where).
+
+- Ids: every title keeps the channel's own path-free id (folder name for a
+  movie, show folder + season + episode for an episode), so watch progress
+  carries between the home DLNA server and the same library over Tailscale.
+  Tape Machine reports the folders; for Marquee's server they are rebuilt
+  from its title and year (see `issues.md`). The server's id stays beside it
+  for its URLs and its watch state.
+- The token goes only in the `Authorization` header and lives only in the
+  registry. Nothing prints it, a ticket, or a URL with a query; the console
+  shows `API: GET /catalog -> 200 ms= 230`.
+- Pictures: a Poster node cannot carry a header to one host only, so
+  `ArtTask` fetches each picture with the token into `tmp:` as cards ask for
+  it (the newest first, three at a time, the last 250 kept).
+- Playing: `ServerTask` asks for a stream ticket (and the subtitles, saved to
+  `tmp:`), and the player opens the ticket's URL, direct play for MP4 and MKV
+  or the server's HLS for other containers and for Stereo. The console shows
+  the URL with `ticket=[redacted]`.
+- Kids: a Kids-scoped token gets only Kids titles from the server; on top, a
+  title is as strict as the stricter of the channel's own rule and the
+  server's maturity, so neither can let a title through to a Kids profile.
 
 ## Interactive films: Bandersnatch
 
@@ -123,19 +204,25 @@ only, so the map ships inside the channel.
   SceneGraph in them: text and browse order, content policy, the title
   library (`Titles.brs`), watch state, rows, taste, similarity, hero, search,
   player rules, the TMDB matcher, profiles, the USB-era state
-  (`Legacy.brs`), the interactive film's story engine (`Story.brs`).
+  (`Legacy.brs`), the interactive film's story engine (`Story.brs`),
+  catalog identity (`Identity.brs`), the settings (`Settings.brs`) and the
+  `/api/v1` catalog and watch state (`Remote.brs`).
   `CatalogUrls.brs` is the one place catalog paths become
   URLs. Clock, registry and network come in as arguments, so the rules run
   under brs-cli in tests.
-- `components/CatalogTask` with `Dlna.brs` and `Library.brs` finds the
-  server and reads the library into the catalog. `components/LibraryTask`
+- `components/CatalogTask` with `Dlna.brs`, `Library.brs` and `Api.brs`
+  finds the server (or asks the one Settings names) and reads the library
+  into the catalog. `components/ServerTask` does the rest of the network work
+  the screens ask for (connection test, pairing, stream tickets, watch
+  state), and `components/ArtTask` a `/api/v1` server's pictures; the render
+  thread never waits on the network. `components/LibraryTask`
   builds the title library and every row off the render thread and keeps
   what depends only on the library and the watched set (the hero too), so a
   progress save rebuilds nothing. `components/MetadataTask` fetches TMDB
   facts one title at a time and caches them.
 - `components/scene/` holds the screens: `Scene.brs` (shell, view stack,
   remote), `Browse.brs`, `Details.brs`, `PlayerUi.brs`, `ProfilesUi.brs`,
-  `StoryUi.brs` (an interactive film in the player).
+  `StoryUi.brs` (an interactive film in the player), `SettingsUi.brs`.
 - `data/` holds the story map the channel ships.
 
 ## TMDB key
@@ -197,10 +284,23 @@ thumbnails.
    proxy that overlaps pages, caps them, stalls, dies or hangs), XML escaping
    both ways, layout to catalog, sidecars, identity, server choice, cold
    start and publish-on-change, USB watch-state migration into the first
-   profile, the registry budget, and `tools/link-subtitles.sh`. Last, the zip
+   profile, the registry budget, and `tools/link-subtitles.sh`.
+   `test_remote.py` runs the same code against a stand-in `/api/v1` server
+   (`tests/mock_api.py`, in Tape Machine's and Marquee's dialects, serving
+   the iMac's fixture library at the Tailscale address 100.101.102.103):
+   every title under the id the DLNA scan gives it, the cursor, an
+   unreachable server keeping the cache, part of a library offline never
+   shrinking it, a server still loading, pairing with a code (and a wrong
+   one), an unpaired TV, a Kids token, the connection test, stream tickets
+   with subtitles and ranges, watch state both ways, a DLNA server by its
+   address, Refresh, and the settings and watch state each within their
+   registry budget; no token in a URL or the console. Last, the zip
    `tools/rokudev.py` sideloads boots in brs-cli's SceneGraph simulator,
    finds the servers, publishes, and plays an episode picked with remote keys
-   over ECP (profile picker, Home, TV Shows, the show page, Start Watching).
+   over ECP (profile picker, Home, TV Shows, the show page, Start Watching);
+   then again with Settings naming the stand-in Tape Machine: Settings opens
+   from the top row of Home and Movies, tests the connection and goes back,
+   and the episode plays from a stream ticket.
    `test_story_player.py` runs the channel's scene code (a scene built from
    `MarqueeScene.xml` plus `tests/brs/story/StoryHarness.brs`) with a fake
    film clock on the Video node: Bandersnatch from 1A to the credits on
@@ -273,3 +373,17 @@ and scanned.
 - brs-node keeps registry sections in one flat map: a section whose name
   starts with another's (`marquee` / `marqueeserver`) leaks keys into it under
   the simulator. Keep section names prefix-free.
+- Focus: the browse `RowList` has rows of mixed heights and uses
+  `vertFocusAnimationStyle="fixedFocus"`; a `LabelList` of buttons (details,
+  show page, Settings) uses `floatingFocus`, so Down from its last button
+  leaves the list instead of wrapping to the first.
+- Arrays read back from a node field are fixed-size on the TV (`Push` is
+  ignored): copy into a new array before growing one.
+- Poster nodes may share the scene's HTTP agent, so a header set through one
+  can go to every host the scene loads from (TMDB's images too), and the
+  render thread may not create an `roHttpAgent` of its own. Pictures that
+  need a token are fetched by a Task (`ArtTask`), never by a Poster.
+- brs-node answers a refused connection with HTTP 503 and an empty body, and
+  its `AsyncGetToFile` cannot write to `cachefs:` (it crashes the
+  simulator); `Api.brs` reads a gateway error without the API's JSON as
+  "could not reach", and downloads go to `tmp:`.

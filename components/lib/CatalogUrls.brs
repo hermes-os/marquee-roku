@@ -4,11 +4,15 @@
 '
 ' The catalog's URL fields are paths on the media server's origin (cat.root);
 ' "" means the library has no such file. A field that is already absolute
-' stays as it is.
+' stays as it is, and so does a /api/v1 picture ("mqart:<rid>:<kind>",
+' components/ArtTask.brs). A /api/v1 title's video is its stream path
+' without credentials: the player asks for a ticket before it opens it.
 
 function cuJoin(cat as object, rel as dynamic) as string
     if rel = invalid or rel = "" then return ""
     if LCase(Left(rel, 7)) = "http://" or LCase(Left(rel, 8)) = "https://" then return rel
+    ' a /api/v1 server's picture, fetched with the token by ArtTask
+    if Left(rel, 6) = "mqart:" then return rel
     return cat.root + rel
 end function
 
@@ -50,9 +54,10 @@ function cuEpisodeThumb(cat as object, ep as object) as string
     return cuJoin(cat, ep.thumb)
 end function
 
-' How the player streams the file: "mkv" or "mp4".
+' How the player streams the file: "mkv" or "mp4", or "hls" for a container
+' the TV does not open, which a /api/v1 server converts.
 function cuFormat(entry as object) as string
-    if entry.fmt = "mkv" then return "mkv"
+    if entry.fmt = "mkv" or entry.fmt = "hls" then return entry.fmt
     return "mp4"
 end function
 

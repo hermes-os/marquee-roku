@@ -9,6 +9,8 @@ sub init()
     m.card = m.top.findNode("card")
     m.tileLabel = m.top.findNode("tileLabel")
     m.heroText = m.top.findNode("heroText")
+    m.artKey = ""
+    m.artObserved = false
     m.caption.font = "font:SmallestSystemFont"
     m.caption.font.size = 19
     m.tileLabel.font = "font:MediumBoldSystemFont"
@@ -43,7 +45,7 @@ sub layout()
     if c.HasField("tileLabel") and c.tileLabel <> invalid then label = c.tileLabel
     kind = ""
     if c.HasField("payload") and c.payload <> invalid then kind = c.payload.k
-    tile = kind = "search" or kind = "shuffle" or kind = "home" or kind = "movies" or kind = "shows" or kind = "profile" or kind = "add"
+    tile = kind = "search" or kind = "shuffle" or kind = "home" or kind = "movies" or kind = "shows" or kind = "settings" or kind = "profile" or kind = "add"
     pct = 0
     if c.HasField("progressPct") then pct = c.progressPct
     art = ""
@@ -51,7 +53,7 @@ sub layout()
 
     m.heroText.visible = hero
     m.tileLabel.visible = false
-    m.art.uri = art
+    setArt(art)
     if hero then
         sizeArt(w, h)
         m.caption.visible = false
@@ -106,6 +108,31 @@ sub layout()
     m.caption.visible = art = ""
     m.progress.translation = [0, artH - 6]
     m.progress.width = Int(w * pct / 100)
+end sub
+
+' A /api/v1 server's picture ("mqart:<rid>:<kind>") comes from ArtTask, which
+' fetches it with the device token; the card shows it once it is here.
+sub setArt(art as string)
+    if Left(art, 6) <> "mqart:" then
+        m.artKey = ""
+        m.art.uri = art
+        return
+    end if
+    if m.artKey = art then return
+    m.artKey = art
+    m.art.uri = ""
+    task = m.global.art
+    if task = invalid then return
+    if not m.artObserved then
+        task.observeField("ready", "onArtReady")
+        m.artObserved = true
+    end if
+    task.want = art
+end sub
+
+sub onArtReady()
+    r = m.global.art.ready
+    if r <> invalid and m.artKey <> "" and r.key = m.artKey then m.art.uri = r.uri
 end sub
 
 sub onFocus()

@@ -226,6 +226,18 @@ def icon_tv(d, cx, cy):
     d.line([cx - 8, cy + 18, cx + 8, cy + 18], fill=GOLD_B + (255,), width=4)
 
 
+def icon_settings(d, cx, cy):
+    """A gear: eight square teeth round a ring with a hole."""
+    for k in range(8):
+        a = k * math.pi / 4
+        pts = []
+        for along, across in ((11, -4.5), (19, -4.5), (19, 4.5), (11, 4.5)):
+            pts.append((cx + along * math.cos(a) - across * math.sin(a), cy + along * math.sin(a) + across * math.cos(a)))
+        d.polygon(pts, fill=GOLD_B + (255,))
+    d.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=GOLD_B + (255,))
+    d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=SURF + (255,))
+
+
 def icon_person(d, cx, cy, color=GOLD_B, scale=1.0):
     r = int(9 * scale)
     d.ellipse([cx - r, cy - int(20 * scale), cx + r, cy - int(2 * scale)], fill=color + (255,))
@@ -254,6 +266,7 @@ def tiles() -> None:
     save(util_tile(PURPLE, icon_home, 'Home'), 'tile-home.png')
     save(util_tile(PURPLE, icon_movies, 'Movies'), 'tile-movies.png')
     save(util_tile(PURPLE, icon_tv, 'TV Shows'), 'tile-tv.png')
+    save(util_tile(PURPLE, icon_settings, 'Settings'), 'tile-settings.png')
     save(util_tile(GOLD_C, icon_person, None), 'tile-profile.png')
     save(util_tile(KACC, lambda d, cx, cy: icon_person(d, cx, cy, KACC), None, base=KBG), 'tile-profile-kids.png')
     save(picker_tile(SURF, PURPLE, lambda d: icon_person(d, PICK_W // 2, 110, GOLD_B, 2.4)), 'pick-profile.png')

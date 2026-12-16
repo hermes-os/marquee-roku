@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ArtTask" extends="Task">
+    <interface>
+        <field id="server" type="string"/>
+        <field id="want" type="string" alwaysNotify="true"/>
+        <field id="reset" type="boolean" alwaysNotify="true"/>
+        <field id="ready" type="assocarray" alwaysNotify="true"/>
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ArtTask.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Identity.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Settings.brs"/>
+    <script type="text/brightscript" uri="pkg:/components/lib/Registry.brs"/>
+</component>
