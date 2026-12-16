@@ -14,7 +14,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 [ -x node_modules/.bin/bsc ] && [ -x node_modules/.bin/brs-cli ] || npm ci --no-audit --no-fund
-for project in bsconfig.json tests/bsconfig.json tests/rules.bsconfig.json; do
+for project in bsconfig.json tests/bsconfig.json tests/art.bsconfig.json tests/rules.bsconfig.json; do
     # bsc fails on errors only; a clean gate has no warnings either
     out=$(npx --no-install bsc --project "$project" 2>&1) || { echo "$out"; exit 1; }
     if echo "$out" | grep -qE ' - (error|warning) '; then echo "$out"; exit 1; fi

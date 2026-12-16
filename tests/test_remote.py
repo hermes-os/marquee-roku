@@ -10,7 +10,7 @@ import urllib.request
 
 import pytest
 
-from brs_runner import run_brs, run_brs_out
+from brs_runner import ART_SOURCES, run_brs, run_brs_out
 from expect import episode_id, movie_id, sha8
 
 
@@ -229,7 +229,7 @@ def test_watch_state_goes_both_ways_and_the_newer_wins(dialect, tape_api, marque
     local = {a: {"p": 60, "d": 5400, "w": 0, "t": 1780000000},
              b: {"p": 2500, "d": 5000, "w": 0, "t": 1799000000}}
     r = run_brs("watch_sync", url=api.url, tok=tok, profile="main", ws=ws, ids=[a, b], rids=rids,
-                kind="tape-machine" if dialect == "tape" else "marquee-server", byRid=by_rid, local=local)
+                byRid=by_rid, local=local)
     assert r["pid"] == "p1" and r["ok"]
     assert r["back"][a] == {"p": 1800, "d": 5400, "w": 0, "t": 1790000000}
     assert r["back"][b] == {"p": 0, "d": 5000, "w": 1, "t": 1790000100}
@@ -238,6 +238,68 @@ def test_watch_state_goes_both_ways_and_the_newer_wins(dialect, tape_api, marque
     key = "title_id" if dialect == "tape" else "id"
     stored = api.watch["p1"][rids[a]]
     assert stored[key] == rids[a] and stored["position_ms"] == 1800000
+
+
+@pytest.mark.parametrize("dialect", ["tape", "marquee"])
+def test_progress_from_the_tv_lands_and_mark_unwatched_sticks(dialect, tape_api, marquee_api):
+    """The TV's own path, from the server the settings name to the server's
+    store: the catalog, the library built from it, Details' marks, the push
+    and the pull. Tape Machine refuses an entry without its title_id, so a
+    push keyed for the other server would never land."""
+    api = tape_api if dialect == "tape" else marquee_api
+    tok = api.add_token()
+    up = movie_id("Up (2009)")
+    r = run_brs("watch_roundtrip", settings=settings(api.url, tok, name="Den"), profile="Main", maturity=3, id=up,
+                now=1797400000, acts=["watch", "push", "unwatch", "push", "pull", "push"])
+    assert r["pid"] == "p1"
+    rid = r["rid"]
+    watch, push1, unwatch, push2, pull, push3 = r["steps"]
+    assert watch["watched"] is True
+    assert push1["sent"] == 1 and push1["ok"] is True
+    assert unwatch["watched"] is False and unwatch["state"] is False and unwatch["ws"]["t"] > watch["ws"]["t"]
+    # the cleared mark goes out, newer than the watched one, and is stored
+    assert push2["sent"] == 1 and push2["ok"] is True
+    key = "title_id" if dialect == "tape" else "id"
+    stored = api.watch["p1"][rid]
+    assert stored[key] == rid and stored["watched"] is False and stored["position_ms"] == 0
+    # the server's copy no longer marks it watched again (other titles in this
+    # profile's store come from the other tests)
+    assert up not in pull["changed"] and pull["watched"] is False and pull["state"] is False
+    assert push3["sent"] == 0
+
+
+def test_a_kids_profile_sends_only_what_it_may_see(tape_api):
+    """A record a Kids profile made at home of a title the server rates
+    above Kids stays on the TV: Tape Machine refuses a restricted profile's
+    whole batch for one such entry, and the Kids title's progress must land."""
+    tok = tape_api.add_token()
+    kids = movie_id("Kids Film (2010)")
+    r = run_brs("watch_roundtrip", settings=settings(tape_api.url, tok), profile="Kids", maturity=0, id=kids,
+                before=[movie_id("Up (2009)")], now=1797500000, acts=["watch", "push"])
+    assert r["pid"] == "p2"
+    _, push = r["steps"]
+    assert push["sent"] == 1 and push["ok"] is True
+    assert tape_api.watch["p2"][r["rid"]]["watched"] is True
+    up_rid = next(t["id"] for t in tape_api.titles.values() if t["kind"] == "movie" and t["folder"] == "Up (2009)")
+    assert up_rid not in tape_api.watch["p2"]
+
+
+def test_a_picture_deleted_from_the_folder_is_fetched_again(tape_api):
+    """ArtTask keeps the newest pictures in tmp: and deletes older ones; a
+    card scrolled back to one gets it downloaded again, not a deleted file.
+    A download cancelled half way leaves nothing to be taken for a picture."""
+    tok = tape_api.add_token()
+    rids = sorted(t["id"] for t in tape_api.titles.values() if t["kind"] == "movie" and t.get("poster"))[:4]
+    assert len(rids) == 4
+    keys = [f"mqart:{rid}:poster" for rid in rids]
+    r = run_brs("art", sources=ART_SOURCES, settings=settings(tape_api.url, tok), url=tape_api.url, keys=keys,
+                maxFiles=3)
+    assert all(f["exists"] for f in r["first"]), r["first"]
+    assert r["files"] == 3
+    assert r["again"] == {"uri": r["first"][0]["uri"], "exists": True}
+    assert r["cancelPath"] == r["first"][1]["uri"]
+    assert r["leftAfterCancel"] is False
+    assert r["afterCancel"] == {"uri": r["first"][1]["uri"], "exists": True}
 
 
 def test_settings_and_watch_state_keep_to_their_own_registry_budgets():

@@ -23,7 +23,7 @@
 - Titles from a remote server keep the ids they have on the home DLNA server,
   so resume points and watched marks carry between the two; each profile's
   progress also syncs with the server's profile of the same name, the newer
-  record winning. Pictures, subtitles and the server's stereo conversion (for
+  record winning (Mark unwatched included). Pictures, subtitles and the server's stereo conversion (for
   speakers that cannot take DTS, or a file the TV cannot decode) come from
   the server too.
 - An unreachable remote server keeps the library on screen and the progress,

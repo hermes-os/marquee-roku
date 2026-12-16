@@ -325,22 +325,10 @@ end sub
 
 sub pushWatch()
     if m.lib = invalid or m.lib.src <> "api" or m.profile = invalid then return
-    ids = []
-    rids = {}
-    sent = {}
-    for each id in m.ws
-        v = m.ws[id]
-        it = m.lib.byId[id]
-        if it <> invalid and it.rid <> "" and v.t > 0 and (m.wsSent[id] = invalid or m.wsSent[id] < v.t) then
-            ids.Push(id)
-            rids[id] = it.rid
-            sent[id] = { p: v.p, d: v.d, w: v.w, t: v.t }
-            m.wsSent[id] = v.t
-            if ids.Count() >= 200 then exit for
-        end if
-    end for
-    if ids.Count() = 0 then return
-    serverRequest({ kind: "push", profile: m.profile.name, ws: sent, ids: ids, rids: rids, serverKind: m.lib.serverKind })
+    if m.vis = invalid then return
+    batch = rmPushBatch(m.ws, m.lib, m.vis.ids, m.wsSent, 200)
+    if batch.ids.Count() = 0 then return
+    serverRequest({ kind: "push", profile: m.profile.name, ws: batch.ws, ids: batch.ids, rids: batch.rids })
 end sub
 
 sub onWatchPushed(res as object)

@@ -332,7 +332,7 @@ function scanApi(shown as dynamic, rec as object) as dynamic
     end if
     name = rec.name
     if name = "" then name = setHostLabel(rec.url)
-    cat = rmCatalog(r.json, { url: rec.url, name: name, kind: rec.kind })
+    cat = rmCatalog(r.json, { url: rec.url, name: name })
     m.cursor = cat.cursor
     m.cursorUrl = rec.url
     print "CATALOG: api "; setHostLabel(rec.url); " movies="; cat.movies.Count(); " shows="; cat.shows.Count(); " size="; cat.size; " partial="; cat.partial

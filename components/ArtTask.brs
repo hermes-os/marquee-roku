@@ -9,7 +9,7 @@
 ' The newest wish goes first, so the cards on screen fill before the ones
 ' scrolled past; at most three downloads run at once. The folder (tmp:, the
 ' device's own scratch space, gone when the channel closes) keeps the last
-' 250 pictures.
+' 250 pictures; a card that asks for an older one gets it fetched again.
 
 sub init()
     m.top.functionName = "artMain"
@@ -20,28 +20,12 @@ function artPrefix() as string
     return "mqart-"
 end function
 
-function artMaxFiles() as integer
-    return 250
-end function
-
 sub artMain()
     port = CreateObject("roMessagePort")
-    m.port = port
     m.top.observeField("want", port)
     m.top.observeField("reset", port)
     m.top.observeField("server", port)
-    m.fs = CreateObject("roFileSystem")
-    m.queue = []
-    m.queued = {}
-    m.done = {}
-    m.active = {}
-    m.activeKeys = {}
-    m.srv = invalid
-    m.announced = false
-    m.files = []
-    for each name in m.fs.GetDirectoryListing("tmp:/")
-        if Left(name, Len(artPrefix())) = artPrefix() then m.files.Push("tmp:/" + name)
-    end for
+    artInit(port)
     while true
         msg = Wait(0, port)
         if type(msg) = "roSGNodeEvent" then
@@ -60,11 +44,34 @@ sub artMain()
     end while
 end sub
 
+sub artInit(port as object)
+    m.port = port
+    ' pictures kept in tmp: (tests/brs/art_driver.brs keeps fewer)
+    m.maxFiles = 250
+    m.fs = CreateObject("roFileSystem")
+    m.queue = []
+    m.queued = {}
+    m.done = {}
+    m.active = {}
+    m.activeKeys = {}
+    m.srv = invalid
+    m.announced = false
+    m.files = []
+    for each name in m.fs.GetDirectoryListing("tmp:/")
+        if Left(name, Len(artPrefix())) = artPrefix() then m.files.Push("tmp:/" + name)
+    end for
+end sub
+
 sub want(key as dynamic)
     if key = invalid or Left(key, 6) <> "mqart:" then return
     if m.done.DoesExist(key) then
-        m.top.ready = { key: key, uri: m.done[key] }
-        return
+        uri = m.done[key]
+        ' a picture past the newest 250 was deleted: fetch it again
+        if uri = "" or m.fs.Exists(uri) then
+            m.top.ready = { key: key, uri: uri }
+            return
+        end if
+        m.done.Delete(key)
     end if
     if m.activeKeys.DoesExist(key) then return
     if m.queued.DoesExist(key) then
@@ -81,8 +88,11 @@ sub want(key as dynamic)
 end sub
 
 sub resetAll(wipe as boolean)
+    ' a cancelled download leaves part of a file, which start() would take
+    ' for the whole picture
     for each id in m.active
         m.active[id].xfer.AsyncCancel()
+        DeleteFile(m.active[id].path)
     end for
     m.active = {}
     m.activeKeys = {}
@@ -166,7 +176,8 @@ sub finished(ev as object)
     if code = 200 then
         uri = job.path
         m.files.Push(job.path)
-        while m.files.Count() > artMaxFiles()
+        while m.files.Count() > m.maxFiles
+            ' its key stays in m.done; want() finds the file gone
             DeleteFile(m.files.Shift())
         end while
     else

@@ -211,7 +211,7 @@ sub onDetailAction()
         saveWatch(true)
         buildDetailActions(item)
     else if act = "unwatch" then
-        wsMarkUnwatched(m.ws, item.id)
+        wsMarkUnwatched(m.ws, item.id, nowSecs())
         saveWatch(true)
         buildDetailActions(item)
     end if

@@ -189,11 +189,64 @@ sub main()
     else if t = "watch_sync" then
         srv = { url: inp.url, tok: inp.tok, profile: "" }
         pid = apiProfileId(srv, inp.profile)
-        ok = apiWatchPut(srv, pid, rmWatchOut(inp.ws, inp.ids, inp.rids, inp.kind))
+        ok = apiWatchPut(srv, pid, rmWatchOut(inp.ws, inp.ids, inp.rids))
         back = rmWatchIn(apiWatchGet(srv, pid), inp.byRid)
         local = inp.local
         changed = rmMergeWatch(local, back)
         out = { pid: pid, ok: ok, back: back, merged: local, changed: changed }
+    else if t = "watch_roundtrip" then
+        ' One title's progress the way the TV keeps it in step with a /api/v1
+        ' server: the catalog from the server the settings name, the library
+        ' built from it, then each act as the scene does it (Details' marks,
+        ' pushWatch's batch for ServerTask's push, the pull's merge).
+        m.top = { catalog: invalid, status: { state: "", name: "" } }
+        m.mode = "auto"
+        m.src = ""
+        m.force = false
+        m.cursor = ""
+        m.cursorUrl = ""
+        sec = CreateObject("roRegistrySection", "mq-settings")
+        sec.Write("cfg", inp.settings)
+        sec.Flush()
+        lib = libBuild(scanFromSettings(invalid), invalid)
+        rec = setCurrent(setLoad(regStore("mq-settings")))
+        srv = { url: rec.url, tok: rec.tok, profile: "" }
+        pid = apiProfileId(srv, inp.profile)
+        id = inp.id
+        ws = {}
+        sent = {}
+        out = { pid: pid, rid: lib.byId[id].rid, steps: [] }
+        now = inp.now
+        ' titles the profile watched before (at home, from the DLNA server)
+        if inp.before <> invalid then
+            for each bid in inp.before
+                wsMarkWatched(ws, bid, now)
+            end for
+        end if
+        for each act in inp.acts
+            now = now + 60
+            st = { act: act }
+            if act = "watch" then
+                wsMarkWatched(ws, id, now)
+            else if act = "unwatch" then
+                wsMarkUnwatched(ws, id, now)
+            else if act = "push" then
+                batch = rmPushBatch(ws, lib, libVisible(lib, inp.maturity).ids, sent, 200)
+                st.sent = batch.ids.Count()
+                st.ok = true
+                if batch.ids.Count() > 0 then st.ok = apiWatchPut(srv, pid, rmWatchOut(batch.ws, batch.ids, batch.rids))
+            else if act = "pull" then
+                st.changed = rmMergeWatch(ws, rmWatchIn(apiWatchGet(srv, pid), lib.byRid))
+                ' as onWatchPulled: what came from the server is not sent back
+                for each cid in st.changed
+                    sent[cid] = ws[cid].t
+                end for
+            end if
+            st.ws = ws[id]
+            st.watched = wsWatched(ws, id)
+            st.state = wsHasState(ws, id)
+            out.steps.Push(st)
+        end for
     else if t = "registry_budget" then
         ' Settings at their fullest beside a full watch history: each keeps to
         ' its own budget, and the settings never squeeze the progress.

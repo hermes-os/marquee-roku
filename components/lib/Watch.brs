@@ -60,8 +60,13 @@ sub wsMarkWatched(ws as object, id as string, now as integer)
     ws[id] = { p: 0, d: d, w: 1, t: now }
 end sub
 
-sub wsMarkUnwatched(ws as object, id as string)
-    ws.Delete(id)
+' Not watched and no resume point, kept as a record with the time it was
+' cleared: a /api/v1 server's older watched mark must not bring it back, and
+' the server learns of it with the next push. Rows read it as untouched.
+sub wsMarkUnwatched(ws as object, id as string, now as integer)
+    d = 0
+    if ws[id] <> invalid then d = ws[id].d
+    ws[id] = { p: 0, d: d, w: 0, t: now }
 end sub
 
 ' Where a title starts: its resume point, or the beginning.

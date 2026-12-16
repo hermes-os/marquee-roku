@@ -13,7 +13,7 @@
 '                                        the server, saved when it works
 '   ticket     { rid, subs }          -> { ok, url, hlsUrl, subtitle, code }
 '   pull       { profile, byRid }     -> { ok, entries: { id: {p,d,w,t} } }
-'   push       { profile, ws, ids, rids, serverKind } -> { ok, sent }
+'   push       { profile, ws, ids, rids } -> { ok, sent }
 ' The settings are read from the registry for every request, so the scene
 ' never holds a token.
 
@@ -105,9 +105,7 @@ function handle(req as object) as object
         srv = { url: rec.url, tok: rec.tok, profile: "" }
         pid = serverProfile(srv, req.profile)
         if pid = "" then return { ok: false }
-        kind = req.serverKind
-        if kind = invalid then kind = ""
-        entries = rmWatchOut(req.ws, req.ids, req.rids, kind)
+        entries = rmWatchOut(req.ws, req.ids, req.rids)
         if entries.Count() = 0 then return { ok: true, sent: 0 }
         ok = apiWatchPut(srv, pid, entries)
         return { ok: ok, sent: entries.Count() }

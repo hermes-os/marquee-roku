@@ -327,6 +327,8 @@ end sub
 
 sub showSettingsDialog(d as object, handler as string)
     d.observeField("buttonSelected", handler)
+    ' Back closes a dialog without a button
+    d.observeField("wasClosed", "onSettingsDialogClosed")
     m.settingsDialog = d
     m.top.dialog = d
 end sub
@@ -336,10 +338,19 @@ function closeSettingsDialog() as object
     m.settingsDialog = invalid
     if d <> invalid then
         d.unobserveField("buttonSelected")
+        d.unobserveField("wasClosed")
         d.close = true
     end if
     return d
 end function
+
+sub onSettingsDialogClosed(ev as object)
+    d = m.settingsDialog
+    if d <> invalid and d.isSameNode(ev.getRoSGNode()) then
+        d.unobserveField("buttonSelected")
+        m.settingsDialog = invalid
+    end if
+end sub
 
 sub settingsMessage(title as string, text as string)
     d = CreateObject("roSGNode", "StandardMessageDialog")

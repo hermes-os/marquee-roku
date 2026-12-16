@@ -1,0 +1,23 @@
+{
+  "rootDir": "..",
+  "files": [
+    "manifest",
+    {
+      "src": "tests/brs/art_driver.brs",
+      "dest": "source/art_driver.brs"
+    },
+    {
+      "src": "components/ArtTask.brs",
+      "dest": "source/ArtTask.brs"
+    },
+    {
+      "src": "components/lib/{Identity,Settings,Registry}.brs",
+      "dest": "source/lib"
+    }
+  ],
+  "createPackage": false,
+  "plugins": [
+    "@rokucommunity/bslint"
+  ],
+  "lintConfig": "bslint.json"
+}

@@ -77,7 +77,9 @@ The screens:
   points go first, then whatever was played longest ago). A record that
   cannot be read is skipped; the rest stay. With a `/api/v1` server each
   profile also syncs with the server's profile of the same name: the newer
-  record wins.
+  record wins. Mark unwatched keeps a cleared record with its time, so the
+  server's older watched mark cannot bring it back and the server learns of
+  it. A profile sends only titles it may see.
 - Watch progress from the USB build carries over: CatalogTask re-keys it to
   the path-free ids (from the USB build's catalog cache, then from every
   scan) before it publishes a catalog, and the scene then moves it into the
@@ -144,7 +146,8 @@ The contract is Marquee's `docs/MEDIA_API_V1.md`, spoken by Marquee's
   shows `API: GET /catalog -> 200 ms= 230`.
 - Pictures: a Poster node cannot carry a header to one host only, so
   `ArtTask` fetches each picture with the token into `tmp:` as cards ask for
-  it (the newest first, three at a time, the last 250 kept).
+  it (the newest first, three at a time, the last 250 kept; a card scrolled
+  back to an older one gets it fetched again).
 - Playing: `ServerTask` asks for a stream ticket (and the subtitles, saved to
   `tmp:`), and the player opens the ticket's URL, direct play for MP4 and MKV
   or the server's HLS for other containers and for Stereo. The console shows
@@ -292,9 +295,14 @@ thumbnails.
    unreachable server keeping the cache, part of a library offline never
    shrinking it, a server still loading, pairing with a code (and a wrong
    one), an unpaired TV, a Kids token, the connection test, stream tickets
-   with subtitles and ranges, watch state both ways, a DLNA server by its
-   address, Refresh, and the settings and watch state each within their
-   registry budget; no token in a URL or the console. Last, the zip
+   with subtitles and ranges, watch state both ways (and through the TV's
+   own path: catalog, library, Mark watched and unwatched, push and pull,
+   with the stand-in refusing what the real servers refuse), a Kids profile
+   sending only what it may see, a DLNA server by its address, Refresh,
+   ArtTask's picture folder (`tests/brs/art_driver.brs`: an evicted picture
+   fetched again, a cancelled download leaving nothing), and the settings
+   and watch state each within their registry budget; no token in a URL or
+   the console. Last, the zip
    `tools/rokudev.py` sideloads boots in brs-cli's SceneGraph simulator,
    finds the servers, publishes, and plays an episode picked with remote keys
    over ECP (profile picker, Home, TV Shows, the show page, Start Watching);

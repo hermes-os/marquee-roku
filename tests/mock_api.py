@@ -11,8 +11,9 @@ Two dialects, as the two servers differ:
            without a token (the code shows on the server's console).
   tape     ids "m_"/"e_"/"s_" + 24 hex, `identity` (the library folders),
            show {id, name, year, folder}, category, modified_at,
-           library_available, watch entries keyed "title_id"; only the owner
-           makes pairing codes.
+           library_available, watch entries keyed "title_id" (a PUT with an
+           entry without one is refused whole); only the owner makes pairing
+           codes.
 """
 import hashlib
 import json
@@ -363,13 +364,24 @@ class MockApi:
                 return self._error(h, 404, "profile_not_found", "No such profile")
             key = "title_id" if self.dialect == "tape" else "id"
             if method == "PUT":
-                for e in json.loads(raw)["entries"]:
+                entries = json.loads(raw)["entries"]
+                # tape-machined reads the body into typed entries: one without
+                # its title_id fails the whole request; Marquee's server skips it
+                if self.dialect == "tape" and any(not isinstance(e.get("title_id"), str) for e in entries):
+                    return self._error(h, 422, "bad_request", "missing field `title_id`")
+                # and a restricted profile's whole batch for one title above its level
+                kids_profile = next(p for p in self.profiles if p["id"] == parts[1])["maturity"] == "kids"
+                if self.dialect == "tape" and kids_profile and any(
+                        not self.titles.get(e["title_id"], {}).get("kids") for e in entries):
+                    return self._error(h, 404, "not_found", "Not found")
+                for e in entries:
                     tid = e.get(key)
                     if tid not in self.titles:
                         continue
                     cur = store.get(tid)
                     if cur is None or e["updated_at"] > cur["updated_at"]:
-                        store[tid] = dict(e)
+                        store[tid] = {key: tid, **{k: e.get(k) for k in
+                                                   ("position_ms", "duration_ms", "watched", "updated_at")}}
             return self._send(h, 200, {"profile_id": parts[1], "entries": list(store.values())})
 
         title = self.titles.get(parts[1]) if len(parts) > 1 else None

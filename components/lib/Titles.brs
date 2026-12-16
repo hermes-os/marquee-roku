@@ -29,8 +29,7 @@ function libBuild(cat as object, meta as dynamic) as object
     if meta.DoesExist("__version") then sig = sig + "/" + meta.__version.toStr()
     src = "dlna"
     if cat.src = "api" then src = "api"
-    lib = { movies: [], shows: [], byId: {}, byRid: {}, root: cat.root, sig: sig, src: src, serverKind: "" }
-    if src = "api" and cat.server <> invalid and cat.server.kind <> invalid then lib.serverKind = cat.server.kind
+    lib = { movies: [], shows: [], byId: {}, byRid: {}, root: cat.root, sig: sig, src: src }
     for each mv in cat.movies
         nt = normText(mv.title)
         facts = meta[metaKeyOf("m", nt, mv.year)]

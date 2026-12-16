@@ -6,12 +6,17 @@
 ' Two servers speak /api/v1 and differ in places; both are read:
 '   marquee-server   health { server, api }, capabilities { kind, scope },
 '                    titles with show_id/show_title and a shows list,
-'                    added_at, unavailable_sources, watch entries keyed "id".
+'                    added_at, unavailable_sources, watch entries keyed "id"
+'                    (an entry without one is skipped).
 '   tape-machine     health { server, api_version }, capabilities { server,
 '                    scope: { restricted } }, titles with identity (the
 '                    library folders) and show { id, name, year, folder },
 '                    modified_at, library_available, watch entries keyed
-'                    "title_id".
+'                    "title_id" (a batch with an entry without one is
+'                    refused whole).
+' Which of the two answers is not known for sure everywhere (the settings say
+' only "api"), so a watch entry the TV sends carries both keys; each server
+' reads its own and ignores the other.
 '
 ' Ids: every title gets the channel's own path-free id (Identity.brs) from
 ' its folder names, so a title has one id whether it came from the home DLNA
@@ -132,7 +137,7 @@ function rmSubs(t as object, rid as string) as string
 end function
 
 ' A /api/v1 catalog response -> the channel's catalog (without sig, which
-' CatalogTask adds as for a DLNA scan). srv: { url, name, kind }.
+' CatalogTask adds as for a DLNA scan). srv: { url, name }.
 ' partial: the server says part of its library is offline right now.
 function rmCatalog(json as dynamic, srv as object) as object
     movies = []
@@ -253,7 +258,7 @@ function rmCatalog(json as dynamic, srv as object) as object
     if rmIsAA(json) then cursor = rmStr(json.cursor)
     return {
         v: 5, src: "api", size: movies.Count() + episodes, root: srv.url,
-        server: { udn: "api:" + srv.url, name: srv.name, location: srv.url, kind: srv.kind },
+        server: { udn: "api:" + srv.url, name: srv.name, location: srv.url },
         movies: movies, shows: shows, cursor: cursor, partial: partial
     }
 end function
@@ -346,21 +351,38 @@ function rmMergeWatch(ws as object, incoming as object) as object
 end function
 
 ' The TV's records for `ids` as server watch entries (rids: channel id ->
-' server id). kind picks the entry's id field: Tape Machine's title_id or
-' Marquee's id.
-function rmWatchOut(ws as object, ids as object, rids as object, kind as string) as object
+' server id), keyed both ways: Tape Machine's title_id and Marquee's id. A
+' record cleared on the TV (Mark unwatched) goes as position 0, not watched,
+' which both servers store as cleared when it is the newer.
+function rmWatchOut(ws as object, ids as object, rids as object) as object
     out = []
     for each id in ids
         v = ws[id]
         rid = rids[id]
         if v <> invalid and rid <> invalid and v.t > 0 then
-            e = { position_ms: v.p * 1000, duration_ms: v.d * 1000, watched: v.w = 1, updated_at: rmIsoText(v.t) }
-            if kind = "tape-machine" then
-                e["title_id"] = rid
-            else
-                e["id"] = rid
-            end if
-            out.Push(e)
+            out.Push({ id: rid, title_id: rid, position_ms: v.p * 1000, duration_ms: v.d * 1000, watched: v.w = 1, updated_at: rmIsoText(v.t) })
+        end if
+    end for
+    return out
+end function
+
+' What the TV has to send: records of titles the server holds (lib.byId's
+' rid) and the profile may see (visible: libVisible's ids), played or
+' changed since they were last sent (sent: id -> the time sent, updated
+' here), at most `limit`. Returns { ids, rids, ws } for ServerTask's push.
+' A title above the profile's level stays out: Tape Machine refuses a
+' restricted profile's whole batch for one such entry.
+function rmPushBatch(ws as object, lib as object, visible as object, sent as object, limit as integer) as object
+    out = { ids: [], rids: {}, ws: {} }
+    for each id in ws
+        v = ws[id]
+        it = lib.byId[id]
+        if it <> invalid and visible.DoesExist(id) and it.rid <> invalid and it.rid <> "" and v.t > 0 and (sent[id] = invalid or sent[id] < v.t) then
+            out.ids.Push(id)
+            out.rids[id] = it.rid
+            out.ws[id] = { p: v.p, d: v.d, w: v.w, t: v.t }
+            sent[id] = v.t
+            if out.ids.Count() >= limit then exit for
         end if
     end for
     return out

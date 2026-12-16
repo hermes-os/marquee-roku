@@ -161,15 +161,36 @@ sub tRmWatch(t as object)
     tEq(t, changed[0], "id2", "the episode")
     tEq(t, ws.id1.p, 100, "a tie keeps the TV's")
     tEq(t, ws.id2.w, 1, "the server's newer watched mark")
-    out = rmWatchOut(ws, ["id1", "id2", "nobody"], { id1: "m_aaa", id2: "e_bbb" }, "tape-machine")
+    out = rmWatchOut(ws, ["id1", "id2", "nobody"], { id1: "m_aaa", id2: "e_bbb" })
     tEq(t, out.Count(), 2, "two entries")
     tEq(t, out[0].title_id, "m_aaa", "Tape Machine's title_id")
-    tTrue(t, out[0].id = invalid, "and no id")
+    tEq(t, out[0].id, "m_aaa", "and Marquee's id")
     tEq(t, out[0].position_ms, 100000, "milliseconds")
     tEq(t, out[0].updated_at, "2026-12-15T07:41:08Z", "the time it was played")
     tTrue(t, out[1].watched = true, "watched")
-    out = rmWatchOut(ws, ["id1"], { id1: "m_aaa" }, "marquee-server")
-    tEq(t, out[0].id, "m_aaa", "Marquee's id")
+    ' Mark unwatched: a cleared record, newer, goes out and holds off the
+    ' server's older watched mark
+    wsMarkUnwatched(ws, "id2", 1797400000)
+    tFalse(t, wsHasState(ws, "id2"), "untouched to the rows")
+    tEq(t, ws.id2.d, 1500, "its length is kept")
+    out = rmWatchOut(ws, ["id2"], { id2: "e_bbb" })
+    tTrue(t, out[0].watched = false and out[0].position_ms = 0, "goes as cleared")
+    changed = rmMergeWatch(ws, inn)
+    tEq(t, changed.Count(), 0, "the server's older watched mark stays out")
+    tFalse(t, wsWatched(ws, "id2"), "still unwatched")
+    ' what goes in a push: titles the server holds, changed since last sent
+    lib = { byId: { id1: { rid: "m_aaa" }, id2: { rid: "e_bbb" }, id3: { rid: "" }, id4: { rid: "m_ddd" } } }
+    ws.id3 = { p: 400, d: 5400, w: 0, t: 1797400000 }
+    ws.id4 = { p: 400, d: 5400, w: 0, t: 1797400000 }
+    visible = { id1: true, id2: true, id3: true }
+    sent = { id1: ws.id1.t }
+    batch = rmPushBatch(ws, lib, visible, sent, 200)
+    tEq(t, batch.ids.Count(), 1, "only the unsent one the server holds and the profile sees")
+    tEq(t, batch.ids[0], "id2", "the cleared record")
+    tEq(t, batch.rids.id2, "e_bbb", "under the server's id")
+    tEq(t, sent.id2, 1797400000, "remembered as sent")
+    tTrue(t, sent.id4 = invalid, "a title above the profile's level is never sent")
+    tEq(t, rmPushBatch(ws, lib, visible, sent, 200).ids.Count(), 0, "nothing again")
 end sub
 
 sub tRmKidsGate(t as object)
