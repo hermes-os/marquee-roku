@@ -314,7 +314,9 @@ private user+network namespace (`unshare -rn`); nothing reaches the real
 network, and `tests/conftest.py` refuses to run outside one. Needs node/npm
 (`npm ci` runs on first use), python3 with pytest, `minidlna`, `ffmpeg`,
 `iproute2` and `util-linux` (on Arch: `pacman -S minidlna ffmpeg`). About
-five minutes.
+22 minutes on two cores; the story player and the two end-to-end runs take
+most of it. The remote tests add the address 100.101.102.103 to the private
+namespace's test interface, so nothing outside it is reached.
 
 ## Branding
 
