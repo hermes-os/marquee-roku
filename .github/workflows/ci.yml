@@ -1,0 +1,33 @@
+# The repository's gate on every push and pull request: the same
+# `sh tools/gate.sh` a contributor runs. Its tests run media servers in a
+# private user+network namespace, so the runner must allow unprivileged user
+# namespaces (Ubuntu 24.04's AppArmor blocks them by default).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Tools the tests run
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends minidlna ffmpeg iproute2 util-linux python3-pytest python3-pil fonts-liberation
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Gate
+        run: sh tools/gate.sh
